@@ -31,6 +31,8 @@ var _dialogue_ui: DialoguePanelUI = null
 var _prison_escape: PrisonEscapeController = null
 var _dossier_ui: FactionDossierOverlay = null
 var _ambience: ProceduralNoirAudio = null
+var _berth14_node: Node3D = null
+var _spawned_tiers: Dictionary = {}
 
 var _in_vehicle: bool = false
 var _near_vehicle: bool = false
@@ -65,6 +67,7 @@ func _ready() -> void:
 	_ambience = ProceduralNoirAudio.new()
 	_ambience.name = "ProceduralNoirAudio"
 	add_child(_ambience)
+	_berth14_node = Berth14WardBuilder.build_ward(self, _on_world_prop_triggered)
 	_build_hud_and_overlays()
 	_connect_events()
 	_print_boot_banner()
@@ -363,6 +366,17 @@ func _build_hud_and_overlays() -> void:
 func _connect_events() -> void:
 	EventBus.heat_tier_changed.connect(func(old_t: int, new_t: int) -> void:
 		_show_toast("HEAT ESCALATED  T%d -> T%d" % [old_t, new_t])
+		if new_t >= 3 and not _spawned_tiers.has(new_t):
+			_spawned_tiers[new_t] = true
+			var sq: HeatResponderAI = HeatResponderAI.new()
+			sq.name = "Tier%d_Responder" % new_t
+			sq.tier = new_t
+			sq.max_hp = 80.0 + float(new_t - 1) * 20.0
+			sq.position = _player.global_position + Vector3(18.0, 0.2, 12.0)
+			sq.target_player = _player
+			sq.assign_squad_order({"mode": "chase", "target": _player, "alert": true})
+			add_child(sq)
+			_responders.append(sq)
 	)
 	EventBus.platform_alert.connect(func(node_id: StringName, kind: StringName) -> void:
 		_show_toast("ALERT  %s (%s)" % [String(node_id), String(kind)])
@@ -404,12 +418,19 @@ func _process(delta: float) -> void:
 	if _reticle != null:
 		_reticle.visible = (not _in_vehicle) and (not _os_overlay.visible) and (not _capture_ui.visible)
 
+	var active_pos: Vector3 = _vehicle.global_position if _in_vehicle else _player.global_position
+	var resolved_ward: StringName = WardStreamer.resolve_ward_id(active_pos)
+	if resolved_ward != GameState.active_ward_id:
+		GameState.active_ward_id = resolved_ward
+		_show_toast("ENTERED WARD  ->  %s" % ("BERTH 14 (DOCKS)" if resolved_ward == &"berth_14" else "SALTLINE VICE"))
+
 	if _hp_bar != null:
 		_hp_bar.value = _player.hp
 	if _paranoia_bar != null:
 		_paranoia_bar.value = HeatManager.paranoia
 	if _mode_badge != null:
-		var mode_str: String = "CAR · %.0f KM/H" % (absf(_vehicle.math.forward) * 3.6) if _in_vehicle else ("OS FOCUS" if _os_overlay.visible else ("FOOT · COVER" if _player.is_in_cover else ("FOOT · CROUCH" if _player.is_crouching else "FOOT · STAND")))
+		var ward_tag: String = "B14" if resolved_ward == &"berth_14" else "SV"
+		var mode_str: String = "%s · CAR %.0f KM/H" % [ward_tag, absf(_vehicle.math.forward) * 3.6] if _in_vehicle else ("%s · OS FOCUS" % ward_tag if _os_overlay.visible else ("%s · COVER" % ward_tag if _player.is_in_cover else ("%s · CROUCH" % ward_tag if _player.is_crouching else "%s · FOOT" % ward_tag)))
 		_mode_badge.text = mode_str
 	if _ledger_label != null:
 		_ledger_label.text = "FIAT %.0f   HOT %.0f   COLD %.0f" % [
@@ -544,6 +565,18 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 				_show_toast("EVIDENCE RECLAIMED  ->  +%.0f restored to Cold Wallet" % seized_amt)
 			else:
 				_show_toast("Evidence Lockup empty — nothing seized")
+		&"berth14_colocation":
+			if PlatformSim.nodes.has("berth14_colocation"):
+				_show_toast("Berth 14 colocation cage already online (+120 cap)")
+			elif LedgerService.spend_fiat(600.0):
+				PlatformSim.nodes["berth14_colocation"] = {
+					"capacity": 120.0, "load": 25.0, "thermal": 0.22, "integrity": 1.0, "powered": true,
+				}
+				_show_toast("WAREHOUSE 07  ->  Colocation cage online (+120 cap)")
+			else:
+				_show_toast("Need 600 VSP-Fiat to rent colocation cage")
+		&"halvorsen_contact":
+			_open_halvorsen_dialogue()
 
 
 func _open_nadia_dialogue() -> void:
@@ -562,8 +595,35 @@ func _open_nadia_dialogue() -> void:
 	)
 
 
+func _open_halvorsen_dialogue() -> void:
+	if _dialogue_ui == null:
+		return
+	var choices: Array[Dictionary] = [
+		{"id": &"vex_accept", "text": "[1]  Open Syndicate Auction Tier (Pelagic +20, +900 Hot, Heat +18)", "accent": NoirTheme.ACCENT_RED},
+		{"id": &"vex_refuse", "text": "[2]  Refuse Halvorsen (Pelagic -20, Paranoia +10, Hit risk)", "accent": NoirTheme.ACCENT_CYAN},
+	]
+	_dialogue_ui.open_dialogue(
+		"VIKTOR 'VEX' HALVORSEN (47)",
+		"BERTH 14  ·  PELAGIC CARTEL  ·  TRUST %d" % _factions.get_trust(&"pelagic_cartel"),
+		"\"Your racks keep humming because my landlord says so. Put a private settlement room live tonight — or bring your own generators.\"",
+		choices
+	)
+
+
 func _on_dialogue_choice(choice_id: StringName) -> void:
 	match choice_id:
+		&"vex_accept":
+			_factions.adjust(&"pelagic_cartel", 20, 15)
+			PlatformSim.set_policy(&"default_salon", PlatformSim.PolicyTier.SYNDICATE_COERCED)
+			LedgerService.deposit_hot(900.0, &"pelagic_advance")
+			HeatManager.add_heat(18.0, HeatManager.HeatVector.PLATFORM_POLICY)
+			_show_toast("HALVORSEN  ->  Syndicate tier active · +900 Hot · Heat +18")
+			return
+		&"vex_refuse":
+			_factions.adjust(&"pelagic_cartel", -20, 10)
+			HeatManager.add_paranoia(10.0, &"vex_threat")
+			_show_toast("HALVORSEN  ->  Refused · Pelagic Trust -20")
+			return
 		&"nadia_ground":
 			_factions.adjust(&"nightlife_brokers", 15, 0)
 			HeatManager.add_paranoia(-18.0, &"nadia_grounding")
