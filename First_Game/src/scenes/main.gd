@@ -22,6 +22,10 @@ var _prompt_panel: PanelContainer = null
 var _prompt_label: Label = null
 var _toast_panel: PanelContainer = null
 var _toast_label: Label = null
+var _objective_label: Label = null
+var _crowd: AmbientCrowdManager = null
+var _traffic: TrafficManager = null
+var _prologue: PrologueMissionTracker = PrologueMissionTracker.new()
 
 var _in_vehicle: bool = false
 var _near_vehicle: bool = false
@@ -38,6 +42,14 @@ func _ready() -> void:
 	_world_refs = Phase1GreyboxBuilder.build_world(self, _on_world_prop_triggered, _os_viewport.get_texture())
 	_spawn_player_and_vehicle()
 	_spawn_ai_responders()
+	_crowd = AmbientCrowdManager.new()
+	_crowd.name = "AmbientCrowd"
+	add_child(_crowd)
+	_crowd.setup(_player)
+	_traffic = TrafficManager.new()
+	_traffic.name = "TrafficLoop"
+	add_child(_traffic)
+	_traffic.setup(_player, _vehicle)
 	_build_hud_and_overlays()
 	_connect_events()
 	_print_boot_banner()
@@ -251,10 +263,22 @@ func _build_hud_and_overlays() -> void:
 	_prompt_label.add_theme_color_override("font_color", NoirTheme.ACCENT_CYAN)
 	_prompt_panel.add_child(_prompt_label)
 
-	# TOP-LEFT: Event toast pill
+	# TOP-LEFT: Prologue objective pill + Event toast pill underneath
+	var obj_panel: PanelContainer = PanelContainer.new()
+	obj_panel.position = Vector2(20, 18)
+	obj_panel.add_theme_stylebox_override("panel", NoirTheme.make_panel(NoirTheme.BG_OBSIDIAN, NoirTheme.ACCENT_CYAN * Color(1, 1, 1, 0.7), 5, 1, 14, 8))
+	obj_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(obj_panel)
+
+	_objective_label = Label.new()
+	_objective_label.text = _prologue.get_current_title()
+	_objective_label.add_theme_font_size_override("font_size", 12)
+	_objective_label.add_theme_color_override("font_color", NoirTheme.ACCENT_CYAN)
+	obj_panel.add_child(_objective_label)
+
 	_toast_panel = PanelContainer.new()
 	_toast_panel.visible = false
-	_toast_panel.position = Vector2(20, 18)
+	_toast_panel.position = Vector2(20, 62)
 	_toast_panel.add_theme_stylebox_override("panel", NoirTheme.make_panel(NoirTheme.BG_OBSIDIAN, NoirTheme.ACCENT_AMBER, 5, 1, 14, 8))
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(_toast_panel)
@@ -305,6 +329,17 @@ func _connect_events() -> void:
 	EventBus.platform_alert.connect(func(node_id: StringName, kind: StringName) -> void:
 		_show_toast("ALERT  %s (%s)" % [String(node_id), String(kind)])
 		_refresh_rack_lights()
+	)
+	_prologue.objective_changed.connect(func(_idx: int, title: String, _done: bool) -> void:
+		if _objective_label != null:
+			_objective_label.text = title
+	)
+	_prologue.prologue_completed.connect(func() -> void:
+		_show_toast("PROLOGUE COMPLETE (+1000 Fiat) — Act I hook: Halvorsen's encrypted bid arrived")
+	)
+	_os_ui.graph.graph_changed.connect(func() -> void:
+		if bool(_os_ui.graph.nodes["relay_01"]["unlocked"]):
+			_prologue.notify_event(&"os_route")
 	)
 
 
@@ -420,11 +455,13 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 			var next_on: bool = not bool(rack.get("powered", true))
 			PlatformSim.set_node_power(&"bunker_rack_01", next_on)
 			_refresh_rack_lights()
+			_prologue.notify_event(&"sabotage")
 			_show_toast("FUSE BOX  ->  Bunker Power: %s" % ("ON" if next_on else "OFF"))
 		&"wifi_drop":
 			_os_ui.graph.nodes["relay_01"]["discovered"] = true
 			_os_ui.graph.nodes["cam_hub"]["discovered"] = true
 			_os_ui.graph.graph_changed.emit()
+			_prologue.notify_event(&"sabotage")
 			_show_toast("WI-FI DROP  ->  relay_01 & cam_hub unlocked in OS")
 		&"signal_jammer":
 			_jammer_active = true
@@ -443,6 +480,7 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 				HeatManager.heat_score = maxf(0.0, HeatManager.heat_score - 20.0)
 				HeatManager.trace_exposure = maxf(0.0, HeatManager.trace_exposure - 15.0)
 				HeatManager.decay_step(0.0)
+				_prologue.notify_event(&"garage_swap")
 				_show_toast("GARAGE  ->  Plates swapped, Heat -20, Trace -15")
 			else:
 				_show_toast("GARAGE  ->  Need 150 VSP-Fiat for plate swap")
@@ -450,6 +488,7 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 			HeatManager.add_paranoia(-18.0, &"nadia_grounding")
 			GameState.set_flag(&"intel_nadia_tip", true)
 			EventBus.intel_acquired.emit(&"intel_nadia_tip")
+			_prologue.notify_event(&"nadia_meet")
 			_show_toast("VELVET CIRCUIT  ->  Nadia tip unlocked · Paranoia -18")
 
 
@@ -457,6 +496,8 @@ func _on_cctv_hijack_changed(active: bool) -> void:
 	for r: HeatResponderAI in _responders:
 		if is_instance_valid(r):
 			r.set_cctv_tagged(active)
+	if active:
+		_prologue.notify_event(&"cctv_hijack")
 	_show_toast("CCTV HIJACKED  ->  Patrols tagged cyan")
 
 
