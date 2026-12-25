@@ -43,7 +43,12 @@ func _build_visual() -> void:
 		cm.radius = 0.35
 		cm.height = 1.76
 		var mat: StandardMaterial3D = StandardMaterial3D.new()
-		mat.albedo_color = Color(0.18, 0.36, 0.82) if tier == 1 else Color(0.85, 0.52, 0.14)
+		match tier:
+			1: mat.albedo_color = Color(0.18, 0.36, 0.82) # Local PD
+			2: mat.albedo_color = Color(0.85, 0.52, 0.14) # Cyber Task Force
+			3: mat.albedo_color = Color(0.82, 0.14, 0.18) # Syndicate Hit Squad
+			4: mat.albedo_color = Color(0.12, 0.13, 0.16) # Joint Task Force SWAT
+			_: mat.albedo_color = Color(0.92, 0.92, 0.96) # Federal Raid
 		cm.material = mat
 		_mesh.mesh = cm
 		_mesh.position = Vector3(0.0, 0.88, 0.0)
