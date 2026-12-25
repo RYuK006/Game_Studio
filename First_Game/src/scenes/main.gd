@@ -26,6 +26,9 @@ var _objective_label: Label = null
 var _crowd: AmbientCrowdManager = null
 var _traffic: TrafficManager = null
 var _prologue: PrologueMissionTracker = PrologueMissionTracker.new()
+var _factions: FactionTracker = FactionTracker.new()
+var _dialogue_ui: DialoguePanelUI = null
+var _prison_escape: PrisonEscapeController = null
 
 var _in_vehicle: bool = false
 var _near_vehicle: bool = false
@@ -50,6 +53,13 @@ func _ready() -> void:
 	_traffic.name = "TrafficLoop"
 	add_child(_traffic)
 	_traffic.setup(_player, _vehicle)
+	_prison_escape = PrisonEscapeController.new()
+	_prison_escape.name = "HoldingCell"
+	add_child(_prison_escape)
+	_prison_escape.build(_on_world_prop_triggered)
+	_prison_escape.escaped_to_street.connect(func() -> void:
+		_show_toast("ESCAPED HOLDING WING  ->  Heat Tier 4 active!")
+	)
 	_build_hud_and_overlays()
 	_connect_events()
 	_print_boot_banner()
@@ -313,13 +323,27 @@ func _build_hud_and_overlays() -> void:
 
 	_capture_ui = CaptureArcController.new()
 	_capture_ui.resolution_complete.connect(func(outcome: StringName) -> void:
-		_player.restore_health()
-		_player.global_position = Vector3(0.0, 0.25, -14.5)
-		_show_toast("Capture resolved -> %s" % String(outcome))
+		if outcome == &"hold_out" and _prison_escape != null:
+			_prison_escape.begin_escape(_player)
+			_show_toast("HOLDING CELL  ->  Short the breaker [E], then exit")
+		else:
+			_player.restore_health()
+			_player.global_position = Vector3(0.0, 0.25, -14.5)
+			_show_toast("Capture resolved -> %s" % String(outcome))
 		if DisplayServer.get_name() != "headless":
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	)
 	canvas.add_child(_capture_ui)
+
+	_dialogue_ui = DialoguePanelUI.new()
+	_dialogue_ui.choice_selected.connect(_on_dialogue_choice)
+	_dialogue_ui.dialogue_closed.connect(func() -> void:
+		if GameState.mode == GameState.GameMode.DIALOGUE:
+			GameState.transition_mode(GameState.GameMode.FREE_ROAM)
+		if DisplayServer.get_name() != "headless":
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	)
+	canvas.add_child(_dialogue_ui)
 
 
 func _connect_events() -> void:
@@ -485,11 +509,51 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 			else:
 				_show_toast("GARAGE  ->  Need 150 VSP-Fiat for plate swap")
 		&"club_broker":
+			_open_nadia_dialogue()
+		&"cell_breaker":
+			if _prison_escape != null:
+				_prison_escape.unlock_door()
+				_show_toast("CELL BREAKER SHORTED  ->  Door unlocked!")
+		&"cell_exit":
+			if _prison_escape != null and not _prison_escape.try_exit(_player):
+				_show_toast("Cell door locked — short the breaker first [E]")
+
+
+func _open_nadia_dialogue() -> void:
+	if _dialogue_ui == null:
+		return
+	var choices: Array[Dictionary] = [
+		{"id": &"nadia_ground", "text": "[1]  Keep performers off the auction tier (Trust +15, Paranoia -18)", "accent": NoirTheme.ACCENT_GREEN},
+		{"id": &"nadia_cctv", "text": "[LEVERAGE: CCTV Loop]  Show looped alley feed for Halvorsen tip (+300 Fiat)", "required_flag": "cctv_loop_active", "accent": NoirTheme.ACCENT_CYAN},
+		{"id": &"nadia_ledger", "text": "[LEVERAGE: Saltline Ledger]  Trade corporate dirt for broker favor (+600 Fiat)", "required_flag": "intel_saltline_ledger", "accent": NoirTheme.ACCENT_AMBER},
+	]
+	_dialogue_ui.open_dialogue(
+		"NADIA OKAFOR (32)",
+		"VELVET CIRCUIT  ·  NIGHTLIFE BROKERS  ·  TRUST %d" % _factions.get_trust(&"nightlife_brokers"),
+		"\"The day you sell people instead of shows, nobody walks out clean. Tell me what you brought into my club tonight.\"",
+		choices
+	)
+
+
+func _on_dialogue_choice(choice_id: StringName) -> void:
+	match choice_id:
+		&"nadia_ground":
+			_factions.adjust(&"nightlife_brokers", 15, 0)
 			HeatManager.add_paranoia(-18.0, &"nadia_grounding")
-			GameState.set_flag(&"intel_nadia_tip", true)
-			EventBus.intel_acquired.emit(&"intel_nadia_tip")
-			_prologue.notify_event(&"nadia_meet")
-			_show_toast("VELVET CIRCUIT  ->  Nadia tip unlocked · Paranoia -18")
+			_show_toast("NADIA  ->  Trust +15 · Paranoia -18")
+		&"nadia_cctv":
+			_factions.adjust(&"nightlife_brokers", 10, 5)
+			LedgerService.fiat_balance += 300.0
+			_show_toast("LEVERAGE USED  ->  +300 Fiat · Halvorsen tip logged")
+		&"nadia_ledger":
+			_factions.adjust(&"nightlife_brokers", -5, 20)
+			_factions.adjust(&"aurelia_offshore", -15, 15)
+			LedgerService.fiat_balance += 600.0
+			HeatManager.add_heat(10.0, HeatManager.HeatVector.PLATFORM_POLICY)
+			_show_toast("LEVERAGE USED  ->  +600 Fiat · Heat +10")
+	GameState.set_flag(&"intel_nadia_tip", true)
+	EventBus.intel_acquired.emit(&"intel_nadia_tip")
+	_prologue.notify_event(&"nadia_meet")
 
 
 func _on_cctv_hijack_changed(active: bool) -> void:
