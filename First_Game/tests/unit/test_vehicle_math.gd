@@ -29,6 +29,16 @@ func test_scrape_scrub_bounds() -> void:
 	assert_float(VehiclePhysicsMath.scrape_scrub(20.0)).is_equal_approx(0.48, 0.001)
 
 
+func test_normal_turn_does_not_crab_walk() -> void:
+	var car: VehiclePhysicsMath = VehiclePhysicsMath.new()
+	for _i: int in range(180):
+		var r: Dictionary = car.integrate_step(0.65, 0.55, 0.0, false, &"asphalt", 0.22)
+		assert_bool(bool(r["is_finite"])).is_true()
+	assert_float(car.forward).is_greater(4.0)
+	assert_float(absf(car.sideways)).is_less(0.35)
+	assert_float(car.yaw_rate).is_greater(0.1)
+
+
 func test_vehicle_rig_50_park_unpark_cycles_zero_nan() -> void:
 	var holder: Node3D = Node3D.new()
 	add_child(holder)
