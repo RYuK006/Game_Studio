@@ -41,15 +41,25 @@ func _ready() -> void:
 	_spawn_transform = global_transform
 	_build_chassis_and_wheels()
 	_build_chase_camera()
+	_build_parked_proxy()
 	set_parked(true)
 
 
-func _exit_tree() -> void:
-	if _parked_proxy != null and is_instance_valid(_parked_proxy):
-		if _parked_proxy.get_parent() != null:
-			_parked_proxy.get_parent().remove_child(_parked_proxy)
-		_parked_proxy.free()
-		_parked_proxy = null
+func _build_parked_proxy() -> void:
+	_parked_proxy = StaticBody3D.new()
+	_parked_proxy.name = "ParkedProxy"
+	_parked_proxy.top_level = true
+	_parked_proxy.collision_layer = 0
+	_parked_proxy.collision_mask = 0
+	var col: CollisionShape3D = CollisionShape3D.new()
+	var box: BoxShape3D = BoxShape3D.new()
+	box.size = Vector3(1.86, 1.25, 4.45)
+	col.shape = box
+	col.position = Vector3(0.0, 0.62, 0.0)
+	_parked_proxy.add_child(col)
+	add_child(_parked_proxy)
+	for ray: RayCast3D in _wheel_rays:
+		ray.add_exception(_parked_proxy)
 
 
 func _build_chassis_and_wheels() -> void:
@@ -161,16 +171,6 @@ func set_parked(parked: bool) -> void:
 		collision_layer = 0
 		collision_mask = 0
 		gravity_scale = 0.0
-		if _parked_proxy == null and get_parent() != null:
-			_parked_proxy = StaticBody3D.new()
-			_parked_proxy.name = name + "_ParkedProxy"
-			var col: CollisionShape3D = CollisionShape3D.new()
-			var box: BoxShape3D = BoxShape3D.new()
-			box.size = Vector3(1.86, 1.25, 4.45)
-			col.shape = box
-			col.position = Vector3(0.0, 0.62, 0.0)
-			_parked_proxy.add_child(col)
-			get_parent().call_deferred("add_child", _parked_proxy)
 		if _parked_proxy != null:
 			_parked_proxy.global_transform = global_transform
 			_parked_proxy.collision_layer = 1
