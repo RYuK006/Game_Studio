@@ -178,9 +178,9 @@ func integrate_step(
 	var steer_rate: float = 6.2 if handbrake_on else lerpf(turn_in, 6.2, skid)
 	var rate: float = 12.0 if is_zero_approx(steer_in) else (10.0 if steer_in * steering < 0.0 else steer_rate)
 	steering = approach(steering, clampf(steer_in, -1.0, 1.0), rate, dt)
-	var steer_limit: float = 0.095 + 0.44 / (1.0 + pow(speed / 9.0, 2.0))
+	var steer_limit: float = 0.14 + 0.48 / (1.0 + pow(speed / 12.0, 2.0))
 	var opposite: float = maxf(0.0, -signf(steering) * get_slip_angle())
-	wheel_angle = steering * minf(0.68, steer_limit + 0.88 * smooth_step(u, 6.0, 11.0) * opposite)
+	wheel_angle = steering * minf(0.72, steer_limit + 0.88 * smooth_step(u, 6.0, 11.0) * opposite)
 
 	var front_slip: float = get_axle_slip(true)
 	var rear_slip: float = get_axle_slip(false)
@@ -224,13 +224,17 @@ func integrate_step(
 	var resistance: float = drag + front_brake * cos_w + rear_brake + engine_brake
 	next_fwd -= clampf(next_fwd, -resistance * dt, resistance * dt)
 
-	var rolling: float = clampf((next_fwd * tan(wheel_angle)) / WHEELBASE, -1.05, 1.05)
-	var yaw_accel: float = 0.93 * (front_side - rear_lat) - 1.65 * yaw_rate
+	# No low-speed crab-walking: lateral velocity converges toward 0 unless drifting/handbraking.
+	var lateral_damp: float = 0.0 if (fast < 0.05 and not handbrake_on) else exp(-dt * (2.6 if (handbrake_on or skid > 0.35) else 8.5))
+	var rolling: float = clampf((next_fwd * tan(wheel_angle)) / WHEELBASE, -1.35, 1.35)
+	var yaw_accel: float = 0.93 * (front_side - rear_lat) - 2.4 * yaw_rate
 	yaw_rate = lerpf(rolling, yaw_rate + yaw_accel * dt, fast)
 	var turn: float = dt * yaw_rate
-	var next_side: float = v + lateral * dt
+	var next_side: float = v * lateral_damp + lateral * dt
 	forward = lerpf(next_fwd, next_fwd * cos(turn) + next_side * sin(turn), fast)
-	sideways = lerpf(rolling * HALF_WHEELBASE, next_side * cos(turn) - next_fwd * sin(turn), fast)
+	sideways = lerpf(0.0, next_side * cos(turn) - next_fwd * sin(turn), fast)
+	if not handbrake_on and skid < 0.25 and absf(forward) < 10.0:
+		sideways *= exp(-dt * 12.0)
 
 	# Guard against numerical drift / NaN propagation.
 	var finite: bool = is_finite(forward) and is_finite(sideways) and is_finite(yaw_rate)
