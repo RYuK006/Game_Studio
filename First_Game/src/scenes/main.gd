@@ -29,6 +29,8 @@ var _prologue: PrologueMissionTracker = PrologueMissionTracker.new()
 var _factions: FactionTracker = FactionTracker.new()
 var _dialogue_ui: DialoguePanelUI = null
 var _prison_escape: PrisonEscapeController = null
+var _dossier_ui: FactionDossierOverlay = null
+var _ambience: ProceduralNoirAudio = null
 
 var _in_vehicle: bool = false
 var _near_vehicle: bool = false
@@ -60,6 +62,9 @@ func _ready() -> void:
 	_prison_escape.escaped_to_street.connect(func() -> void:
 		_show_toast("ESCAPED HOLDING WING  ->  Heat Tier 4 active!")
 	)
+	_ambience = ProceduralNoirAudio.new()
+	_ambience.name = "ProceduralNoirAudio"
+	add_child(_ambience)
 	_build_hud_and_overlays()
 	_connect_events()
 	_print_boot_banner()
@@ -252,7 +257,7 @@ func _build_hud_and_overlays() -> void:
 	canvas.add_child(br_panel)
 
 	var keys_lbl: Label = Label.new()
-	keys_lbl.text = "WASD Move  ·  Q Cover  ·  E Use  ·  F Car  ·  TAB OS  ·  ESC Cursor"
+	keys_lbl.text = "WASD Move · Q Cover · E Use · F Car · TAB OS · M Dossier · ESC Cursor"
 	keys_lbl.add_theme_font_size_override("font_size", 11)
 	keys_lbl.add_theme_color_override("font_color", NoirTheme.TEXT_MUTED)
 	br_panel.add_child(keys_lbl)
@@ -345,6 +350,15 @@ func _build_hud_and_overlays() -> void:
 	)
 	canvas.add_child(_dialogue_ui)
 
+	_dossier_ui = FactionDossierOverlay.new()
+	_dossier_ui.setup(_factions)
+	_dossier_ui.close_requested.connect(func() -> void:
+		if DisplayServer.get_name() != "headless":
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	)
+	_dossier_ui.toast_requested.connect(_show_toast)
+	canvas.add_child(_dossier_ui)
+
 
 func _connect_events() -> void:
 	EventBus.heat_tier_changed.connect(func(old_t: int, new_t: int) -> void:
@@ -413,6 +427,11 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _capture_ui != null and _capture_ui.visible:
 		return
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_M:
+		if _dossier_ui != null and not _os_overlay.visible:
+			_dossier_ui.toggle_dossier()
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("os_focus"):
 		_toggle_os_focus()
 		get_viewport().set_input_as_handled()
@@ -517,6 +536,14 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 		&"cell_exit":
 			if _prison_escape != null and not _prison_escape.try_exit(_player):
 				_show_toast("Cell door locked — short the breaker first [E]")
+		&"evidence_lockup_crate":
+			var seized_amt: float = float(LedgerService.evidence_lockup.get("safehouse_drive", 0.0))
+			if seized_amt > 0.0:
+				LedgerService.cold_wallets["safehouse_drive"] = float(LedgerService.cold_wallets.get("safehouse_drive", 0.0)) + seized_amt
+				LedgerService.evidence_lockup["safehouse_drive"] = 0.0
+				_show_toast("EVIDENCE RECLAIMED  ->  +%.0f restored to Cold Wallet" % seized_amt)
+			else:
+				_show_toast("Evidence Lockup empty — nothing seized")
 
 
 func _open_nadia_dialogue() -> void:
