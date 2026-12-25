@@ -2,8 +2,9 @@
 .godot/
 .nomedia
 
-# Export builds and logs
+# Export builds, test reports, and logs
 builds/
+reports/
 *.log
 *.tmp
 
