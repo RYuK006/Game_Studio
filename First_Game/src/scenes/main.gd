@@ -433,6 +433,19 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 		&"burn_switch":
 			HeatManager.execute_burn_protocol(&"safehouse_saltline")
 			_show_toast("BURN PROTOCOL  ->  Heat -35 · Trace -50")
+		&"garage_plate_swap":
+			if LedgerService.spend_fiat(150.0):
+				HeatManager.heat_score = maxf(0.0, HeatManager.heat_score - 20.0)
+				HeatManager.trace_exposure = maxf(0.0, HeatManager.trace_exposure - 15.0)
+				HeatManager.decay_step(0.0)
+				_show_toast("GARAGE  ->  Plates swapped, Heat -20, Trace -15")
+			else:
+				_show_toast("GARAGE  ->  Need 150 VSP-Fiat for plate swap")
+		&"club_broker":
+			HeatManager.add_paranoia(-18.0, &"nadia_grounding")
+			GameState.set_flag(&"intel_nadia_tip", true)
+			EventBus.intel_acquired.emit(&"intel_nadia_tip")
+			_show_toast("VELVET CIRCUIT  ->  Nadia tip unlocked · Paranoia -18")
 
 
 func _on_cctv_hijack_changed(active: bool) -> void:
