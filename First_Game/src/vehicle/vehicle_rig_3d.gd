@@ -95,8 +95,37 @@ func _build_chassis_and_wheels() -> void:
 		cmat.roughness = 0.12
 		cm.material = cmat
 		cabin.mesh = cm
-		cabin.position = Vector3(0.0, 0.90, 0.18)
+		cabin.position = Vector3(0.0, 0.90, 0.28)
 		add_child(cabin)
+
+		# Clear front/rear cues: warm headlights at -Z (front), crimson taillights at +Z (rear)
+		var hl_mat: StandardMaterial3D = StandardMaterial3D.new()
+		hl_mat.albedo_color = Color(0.95, 0.96, 1.0)
+		hl_mat.emission_enabled = true
+		hl_mat.emission = Color(0.90, 0.94, 1.0)
+		hl_mat.emission_energy_multiplier = 3.0
+		for sx: float in [-0.62, 0.62]:
+			var hl: MeshInstance3D = MeshInstance3D.new()
+			var hbm: BoxMesh = BoxMesh.new()
+			hbm.size = Vector3(0.36, 0.14, 0.08)
+			hbm.material = hl_mat
+			hl.mesh = hbm
+			hl.position = Vector3(sx, 0.36, -2.24)
+			add_child(hl)
+
+		var tl_mat: StandardMaterial3D = StandardMaterial3D.new()
+		tl_mat.albedo_color = Color(0.98, 0.14, 0.20)
+		tl_mat.emission_enabled = true
+		tl_mat.emission = Color(0.98, 0.12, 0.18)
+		tl_mat.emission_energy_multiplier = 2.6
+		for sx: float in [-0.64, 0.64]:
+			var tl: MeshInstance3D = MeshInstance3D.new()
+			var tbm: BoxMesh = BoxMesh.new()
+			tbm.size = Vector3(0.40, 0.14, 0.08)
+			tbm.material = tl_mat
+			tl.mesh = tbm
+			tl.position = Vector3(sx, 0.40, 2.24)
+			add_child(tl)
 
 	_wheel_rays.clear()
 	_wheel_meshes.clear()
@@ -131,12 +160,14 @@ func _build_chase_camera() -> void:
 	_chase_pivot = Node3D.new()
 	_chase_pivot.name = "ChasePivot"
 	_chase_pivot.top_level = true
+	_chase_pivot.global_position = global_position
+	_chase_pivot.rotation.y = rotation.y
 	add_child(_chase_pivot)
 
 	_chase_cam = Camera3D.new()
 	_chase_cam.name = "ChaseCamera"
-	_chase_cam.position = Vector3(0.0, 2.55, 6.2)
-	_chase_cam.rotation_degrees = Vector3(-11.0, 0.0, 0.0)
+	_chase_cam.position = Vector3(0.0, 2.65, 6.4)
+	_chase_cam.rotation_degrees = Vector3(-12.0, 0.0, 0.0)
 	_chase_cam.fov = 66.0
 	_chase_cam.current = false
 	_chase_pivot.add_child(_chase_cam)
@@ -148,6 +179,9 @@ func get_chase_camera() -> Camera3D:
 
 func set_driver_active(active: bool) -> void:
 	driver_active = active
+	if _chase_pivot != null:
+		_chase_pivot.global_position = global_position
+		_chase_pivot.rotation.y = rotation.y
 	if _chase_cam != null:
 		_chase_cam.current = active
 	if active and is_parked:
@@ -204,7 +238,8 @@ func _physics_process(delta: float) -> void:
 	var brake_in: float = 0.0
 	var handbrake_on: bool = false
 	if driver_active and GameState.mode == GameState.GameMode.FREE_ROAM:
-		steer_in = Input.get_axis("move_right", "move_left") # +1 left, -1 right -> invert for driving.ts sign
+		# A = left (+1), D = right (-1) -> invert so right turn gives +steer_in matching driving.ts
+		steer_in = Input.get_axis("move_left", "move_right")
 		throttle_in = Input.get_action_strength("move_forward")
 		brake_in = Input.get_action_strength("move_back")
 		handbrake_on = Input.is_action_pressed("handbrake")
@@ -230,17 +265,16 @@ func _physics_process(delta: float) -> void:
 		elif i < _wheel_meshes.size():
 			_wheel_meshes[i].position.y = WHEEL_OFFSETS[i].y - ride_height + 0.20
 
-	# Sync chassis velocities into VehiclePhysicsMath (local -Z is forward)
+	# Sync chassis velocities into VehiclePhysicsMath (local -Z is forward, +X is right)
 	var fwd_dir: Vector3 = -global_basis.z
 	var right_dir: Vector3 = global_basis.x
 	if grounded_count >= 2:
 		math.forward = linear_velocity.dot(fwd_dir)
 		math.sideways = linear_velocity.dot(right_dir)
 		math.yaw_rate = -angular_velocity.y
-		# 2x internal substep = 120 Hz effective rate
 		var sub_dt: float = delta * 0.5
-		math.integrate_step(-steer_in, throttle_in, brake_in, handbrake_on, surface_type, wet_asphalt_factor, sub_dt)
-		math.integrate_step(-steer_in, throttle_in, brake_in, handbrake_on, surface_type, wet_asphalt_factor, sub_dt)
+		math.integrate_step(steer_in, throttle_in, brake_in, handbrake_on, surface_type, wet_asphalt_factor, sub_dt)
+		math.integrate_step(steer_in, throttle_in, brake_in, handbrake_on, surface_type, wet_asphalt_factor, sub_dt)
 		var new_horiz: Vector3 = fwd_dir * math.forward + right_dir * math.sideways
 		linear_velocity.x = new_horiz.x
 		linear_velocity.z = new_horiz.z
