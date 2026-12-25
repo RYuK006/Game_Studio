@@ -160,9 +160,9 @@ func _build_chase_camera() -> void:
 	_chase_pivot = Node3D.new()
 	_chase_pivot.name = "ChasePivot"
 	_chase_pivot.top_level = true
+	add_child(_chase_pivot)
 	_chase_pivot.global_position = global_position
 	_chase_pivot.rotation.y = rotation.y
-	add_child(_chase_pivot)
 
 	_chase_cam = Camera3D.new()
 	_chase_cam.name = "ChaseCamera"
