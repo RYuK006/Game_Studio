@@ -1,6 +1,6 @@
 extends Node3D
-## Phase 1 playable greybox entry point wiring all 3 loops:
-## 3rd-person cover/gunplay, VehicleRig3D drift, SubViewport OS (9 verbs) + CCTV, T1/T2 AI & Capture arc.
+## Phase 1 playable greybox with styled noir HUD, reliable vehicle entry prompt,
+## diegetic SubViewport Nightjar OS (9 verbs) + CCTV, T1/T2 AI, and Capture arc.
 
 var _player: PlayerController = null
 var _vehicle: VehicleRig3D = null
@@ -12,13 +12,25 @@ var _cctv_viewport: SubViewport = null
 var _capture_ui: CaptureArcController = null
 var _world_refs: Dictionary = {}
 
-var _hud_label: Label = null
+var _hp_bar: ProgressBar = null
+var _paranoia_bar: ProgressBar = null
+var _mode_badge: Label = null
+var _ledger_label: Label = null
+var _heat_pips: Array[ColorRect] = []
+var _reticle: ColorRect = null
+var _prompt_panel: PanelContainer = null
 var _prompt_label: Label = null
+var _toast_panel: PanelContainer = null
 var _toast_label: Label = null
+
 var _in_vehicle: bool = false
+var _near_vehicle: bool = false
 var _jammer_active: bool = false
 var _toast_timer: float = 0.0
+var _prop_prompt: String = ""
 var _responders: Array[HeatResponderAI] = []
+
+const VEHICLE_ENTER_RADIUS: float = 5.5
 
 
 func _ready() -> void:
@@ -47,7 +59,6 @@ func _print_boot_banner() -> void:
 
 
 func _setup_subviewports() -> void:
-	# Single active focus diegetic OS SubViewport (1024x640, throttled when not focused)
 	_os_viewport = SubViewport.new()
 	_os_viewport.name = "OSViewport"
 	_os_viewport.size = Vector2i(1024, 640)
@@ -60,7 +71,6 @@ func _setup_subviewports() -> void:
 	_os_ui.node_tripped.connect(_on_node_tripped)
 	_os_viewport.add_child(_os_ui)
 
-	# Single recycled CCTV SubViewport (512x288)
 	_cctv_viewport = SubViewport.new()
 	_cctv_viewport.name = "CCTVViewport"
 	_cctv_viewport.size = Vector2i(512, 288)
@@ -81,8 +91,7 @@ func _spawn_player_and_vehicle() -> void:
 	_player.name = "Player"
 	_player.position = Vector3(0.0, 0.2, -14.5)
 	_player.prompt_changed.connect(func(txt: String) -> void:
-		if _prompt_label != null:
-			_prompt_label.text = txt
+		_prop_prompt = txt
 	)
 	_player.player_downed.connect(func() -> void:
 		EventBus.arrest_triggered.emit({"reason": "incapacitated_in_firefight"})
@@ -122,56 +131,167 @@ func _build_hud_and_overlays() -> void:
 	canvas.name = "HUD"
 	add_child(canvas)
 
-	_hud_label = Label.new()
-	_hud_label.position = Vector2(16, 12)
-	_hud_label.add_theme_color_override("font_color", Color(0.88, 0.94, 0.98))
-	canvas.add_child(_hud_label)
+	# Minimal center reticle
+	_reticle = ColorRect.new()
+	_reticle.size = Vector2(4, 4)
+	_reticle.color = Color(0.92, 0.98, 1.0, 0.85)
+	_reticle.set_anchors_preset(Control.PRESET_CENTER)
+	_reticle.position = Vector2(-2, -2)
+	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(_reticle)
 
-	var controls_lbl: Label = Label.new()
-	controls_lbl.position = Vector2(16, 40)
-	controls_lbl.text = "WASD Move/Drive | Shift Sprint | C Crouch | Q Cover | RMB Aim | LMB Shoot | E Interact | F Car | Space Handbrake | Tab OS | Esc Mouse"
-	controls_lbl.add_theme_color_override("font_color", Color(0.65, 0.76, 0.84))
-	canvas.add_child(controls_lbl)
+	# TOP-RIGHT: Heat pips + compact Ledger card
+	var tr_panel: PanelContainer = PanelContainer.new()
+	tr_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	tr_panel.position = Vector2(-290, 18)
+	tr_panel.custom_minimum_size = Vector2(270, 0)
+	tr_panel.add_theme_stylebox_override("panel", NoirTheme.make_panel(NoirTheme.BG_OBSIDIAN, NoirTheme.BORDER_DIM, 6, 1, 14, 10))
+	tr_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(tr_panel)
+
+	var tr_vbox: VBoxContainer = VBoxContainer.new()
+	tr_vbox.add_theme_constant_override("separation", 6)
+	tr_panel.add_child(tr_vbox)
+
+	var heat_row: HBoxContainer = HBoxContainer.new()
+	heat_row.add_theme_constant_override("separation", 6)
+	tr_vbox.add_child(heat_row)
+
+	var heat_lbl: Label = Label.new()
+	heat_lbl.text = "HEAT"
+	heat_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heat_lbl.add_theme_font_size_override("font_size", 11)
+	heat_lbl.add_theme_color_override("font_color", NoirTheme.TEXT_MUTED)
+	heat_row.add_child(heat_lbl)
+
+	_heat_pips.clear()
+	for _i: int in range(5):
+		var pip: ColorRect = ColorRect.new()
+		pip.custom_minimum_size = Vector2(22, 8)
+		pip.color = Color(0.14, 0.18, 0.24, 0.9)
+		heat_row.add_child(pip)
+		_heat_pips.append(pip)
+
+	_ledger_label = Label.new()
+	_ledger_label.add_theme_font_size_override("font_size", 13)
+	_ledger_label.add_theme_color_override("font_color", NoirTheme.TEXT_PRIMARY)
+	tr_vbox.add_child(_ledger_label)
+
+	# BOTTOM-LEFT: Vitals / Paranoia / Mode badge
+	var bl_panel: PanelContainer = PanelContainer.new()
+	bl_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	bl_panel.position = Vector2(20, -104)
+	bl_panel.custom_minimum_size = Vector2(256, 0)
+	bl_panel.add_theme_stylebox_override("panel", NoirTheme.make_panel(NoirTheme.BG_OBSIDIAN, NoirTheme.BORDER_DIM, 6, 1, 14, 10))
+	bl_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(bl_panel)
+
+	var bl_vbox: VBoxContainer = VBoxContainer.new()
+	bl_vbox.add_theme_constant_override("separation", 6)
+	bl_panel.add_child(bl_vbox)
+
+	var mode_row: HBoxContainer = HBoxContainer.new()
+	bl_vbox.add_child(mode_row)
+	var vit_lbl: Label = Label.new()
+	vit_lbl.text = "VITALS"
+	vit_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vit_lbl.add_theme_font_size_override("font_size", 11)
+	vit_lbl.add_theme_color_override("font_color", NoirTheme.TEXT_MUTED)
+	mode_row.add_child(vit_lbl)
+
+	_mode_badge = Label.new()
+	_mode_badge.text = "FOOT · STAND"
+	_mode_badge.add_theme_font_size_override("font_size", 11)
+	_mode_badge.add_theme_color_override("font_color", NoirTheme.ACCENT_CYAN)
+	mode_row.add_child(_mode_badge)
+
+	_hp_bar = ProgressBar.new()
+	_hp_bar.custom_minimum_size = Vector2(0, 10)
+	NoirTheme.style_progress_bar(_hp_bar, NoirTheme.ACCENT_GREEN)
+	bl_vbox.add_child(_hp_bar)
+
+	var p_lbl: Label = Label.new()
+	p_lbl.text = "PARANOIA"
+	p_lbl.add_theme_font_size_override("font_size", 10)
+	p_lbl.add_theme_color_override("font_color", NoirTheme.TEXT_MUTED)
+	bl_vbox.add_child(p_lbl)
+
+	_paranoia_bar = ProgressBar.new()
+	_paranoia_bar.custom_minimum_size = Vector2(0, 6)
+	NoirTheme.style_progress_bar(_paranoia_bar, NoirTheme.ACCENT_AMBER)
+	bl_vbox.add_child(_paranoia_bar)
+
+	# BOTTOM-RIGHT: Compact keycap strip
+	var br_panel: PanelContainer = PanelContainer.new()
+	br_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	br_panel.position = Vector2(-430, -50)
+	br_panel.add_theme_stylebox_override("panel", NoirTheme.make_panel(Color(0.025, 0.035, 0.052, 0.78), NoirTheme.BORDER_DIM, 4, 1, 10, 6))
+	br_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(br_panel)
+
+	var keys_lbl: Label = Label.new()
+	keys_lbl.text = "WASD Move  ·  Q Cover  ·  E Use  ·  F Car  ·  TAB OS  ·  ESC Cursor"
+	keys_lbl.add_theme_font_size_override("font_size", 11)
+	keys_lbl.add_theme_color_override("font_color", NoirTheme.TEXT_MUTED)
+	br_panel.add_child(keys_lbl)
+
+	# BOTTOM-CENTER: Context interact pill ([E] prop or [F] Enter Coupe)
+	_prompt_panel = PanelContainer.new()
+	_prompt_panel.visible = false
+	_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_prompt_panel.position = Vector2(-150, -96)
+	_prompt_panel.custom_minimum_size = Vector2(300, 0)
+	_prompt_panel.add_theme_stylebox_override("panel", NoirTheme.make_panel(NoirTheme.BG_OBSIDIAN, NoirTheme.ACCENT_CYAN, 20, 1, 16, 7))
+	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(_prompt_panel)
 
 	_prompt_label = Label.new()
-	_prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_label.position = Vector2(-180, -84)
-	_prompt_label.custom_minimum_size = Vector2(360, 32)
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_label.add_theme_color_override("font_color", Color(0.35, 1.0, 0.78))
-	canvas.add_child(_prompt_label)
+	_prompt_label.add_theme_font_size_override("font_size", 13)
+	_prompt_label.add_theme_color_override("font_color", NoirTheme.ACCENT_CYAN)
+	_prompt_panel.add_child(_prompt_label)
+
+	# TOP-LEFT: Event toast pill
+	_toast_panel = PanelContainer.new()
+	_toast_panel.visible = false
+	_toast_panel.position = Vector2(20, 18)
+	_toast_panel.add_theme_stylebox_override("panel", NoirTheme.make_panel(NoirTheme.BG_OBSIDIAN, NoirTheme.ACCENT_AMBER, 5, 1, 14, 8))
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(_toast_panel)
 
 	_toast_label = Label.new()
-	_toast_label.position = Vector2(16, 72)
-	_toast_label.add_theme_color_override("font_color", Color(0.98, 0.82, 0.35))
-	canvas.add_child(_toast_label)
+	_toast_label.add_theme_font_size_override("font_size", 12)
+	_toast_label.add_theme_color_override("font_color", NoirTheme.ACCENT_AMBER)
+	_toast_panel.add_child(_toast_label)
 
-	# Full-screen OS focus mirror forwarding input into _os_viewport
+	# Centered Nightjar OS focus overlay
 	_os_overlay = Control.new()
 	_os_overlay.visible = false
 	_os_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	canvas.add_child(_os_overlay)
 
 	var dim: ColorRect = ColorRect.new()
-	dim.color = Color(0.01, 0.015, 0.025, 0.78)
+	dim.color = Color(0.01, 0.016, 0.026, 0.80)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_os_overlay.add_child(dim)
 
+	var os_center: CenterContainer = CenterContainer.new()
+	os_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_os_overlay.add_child(os_center)
+
 	_os_overlay_rect = TextureRect.new()
-	_os_overlay_rect.size = Vector2(1024, 640)
-	_os_overlay_rect.set_anchors_preset(Control.PRESET_CENTER)
-	_os_overlay_rect.position = Vector2(-512, -320)
+	_os_overlay_rect.custom_minimum_size = Vector2(1024, 640)
 	_os_overlay_rect.texture = _os_viewport.get_texture()
 	_os_overlay_rect.gui_input.connect(func(ev: InputEvent) -> void:
 		_os_viewport.push_input(ev)
 	)
-	_os_overlay.add_child(_os_overlay_rect)
+	os_center.add_child(_os_overlay_rect)
 
 	_capture_ui = CaptureArcController.new()
 	_capture_ui.resolution_complete.connect(func(outcome: StringName) -> void:
 		_player.restore_health()
 		_player.global_position = Vector3(0.0, 0.25, -14.5)
-		_show_toast("Capture resolved -> %s (World state updated, no reload)" % String(outcome))
+		_show_toast("Capture resolved -> %s" % String(outcome))
 		if DisplayServer.get_name() != "headless":
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	)
@@ -180,10 +300,10 @@ func _build_hud_and_overlays() -> void:
 
 func _connect_events() -> void:
 	EventBus.heat_tier_changed.connect(func(old_t: int, new_t: int) -> void:
-		_show_toast("Heat Escalated: T%d -> T%d" % [old_t, new_t])
+		_show_toast("HEAT ESCALATED  T%d -> T%d" % [old_t, new_t])
 	)
 	EventBus.platform_alert.connect(func(node_id: StringName, kind: StringName) -> void:
-		_show_toast("Platform Alert: %s (%s)" % [String(node_id), String(kind)])
+		_show_toast("ALERT  %s (%s)" % [String(node_id), String(kind)])
 		_refresh_rack_lights()
 	)
 
@@ -191,22 +311,44 @@ func _connect_events() -> void:
 func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
 		_toast_timer = maxf(0.0, _toast_timer - delta)
-		if _toast_timer <= 0.0 and _toast_label != null:
-			_toast_label.text = ""
-	if _hud_label != null and _player != null:
-		_hud_label.text = "HP: %.0f | MODE: %s | %s | FIAT: %.0f | HOT: %.0f | COLD: %.0f | HEAT: T%d (%.0f) | PARANOIA: %.0f (%s) | JAMMER: %s" % [
-			_player.hp,
-			"CAR" if _in_vehicle else ("OS" if _os_overlay.visible else "FOOT"),
-			"COVER" if _player.is_in_cover else ("CROUCH" if _player.is_crouching else "STAND"),
+		if _toast_timer <= 0.0 and _toast_panel != null:
+			_toast_panel.visible = false
+
+	if _player == null or _vehicle == null:
+		return
+
+	_near_vehicle = (not _in_vehicle) and (_player.global_position.distance_to(_vehicle.global_position) <= VEHICLE_ENTER_RADIUS)
+
+	# Context prompt priority: vehicle prompt if near car, else world prop prompt
+	var prompt_txt: String = "[F] Enter Coupe" if _near_vehicle else _prop_prompt
+	if _in_vehicle:
+		prompt_txt = "[F] Exit Coupe  ·  SPACE Handbrake  ·  R Reset"
+	if _prompt_panel != null:
+		_prompt_panel.visible = (prompt_txt != "") and (not _os_overlay.visible) and (not _capture_ui.visible)
+		if _prompt_label != null:
+			_prompt_label.text = prompt_txt
+
+	if _reticle != null:
+		_reticle.visible = (not _in_vehicle) and (not _os_overlay.visible) and (not _capture_ui.visible)
+
+	if _hp_bar != null:
+		_hp_bar.value = _player.hp
+	if _paranoia_bar != null:
+		_paranoia_bar.value = HeatManager.paranoia
+	if _mode_badge != null:
+		var mode_str: String = "CAR · %.0f KM/H" % (absf(_vehicle.math.forward) * 3.6) if _in_vehicle else ("OS FOCUS" if _os_overlay.visible else ("FOOT · COVER" if _player.is_in_cover else ("FOOT · CROUCH" if _player.is_crouching else "FOOT · STAND")))
+		_mode_badge.text = mode_str
+	if _ledger_label != null:
+		_ledger_label.text = "FIAT %.0f   HOT %.0f   COLD %.0f" % [
 			LedgerService.fiat_balance,
 			LedgerService.hot_balance,
 			float(LedgerService.cold_wallets.get("safehouse_drive", 0.0)),
-			HeatManager.current_tier,
-			HeatManager.heat_score,
-			HeatManager.paranoia,
-			String(HeatManager.get_paranoia_band()),
-			"ON" if _jammer_active else "OFF",
 		]
+	for i: int in range(_heat_pips.size()):
+		if i < HeatManager.current_tier:
+			_heat_pips[i].color = NoirTheme.ACCENT_RED if i >= 2 else (NoirTheme.ACCENT_AMBER if i == 1 else Color(0.28, 0.58, 1.0))
+		else:
+			_heat_pips[i].color = Color(0.14, 0.18, 0.24, 0.85)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -224,19 +366,28 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _toggle_vehicle_entry() -> void:
+	if _capture_ui != null and _capture_ui.visible:
+		return
 	if not _in_vehicle:
-		if _player.global_position.distance_to(_vehicle.global_position) <= 4.5:
+		var dist: float = _player.global_position.distance_to(_vehicle.global_position)
+		if dist <= VEHICLE_ENTER_RADIUS:
 			_in_vehicle = true
+			_player.is_in_cover = false
+			GameState.transition_mode(GameState.GameMode.FREE_ROAM)
 			_player.set_active_control(false)
 			_vehicle.set_driver_active(true)
-			_show_toast("Entered coupe — WASD drive, Space handbrake, R reset, F exit")
+			if DisplayServer.get_name() != "headless":
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			_show_toast("Entered coupe — WASD drive · Space handbrake · R reset · F exit")
+		else:
+			_show_toast("Move closer to the coupe (%.1fm away)" % dist)
 	else:
 		_in_vehicle = false
 		_vehicle.set_driver_active(false)
 		_vehicle.set_parked(true)
 		_player.global_position = _vehicle.get_exit_position()
 		_player.set_active_control(true)
-		_show_toast("Exited coupe (StaticBody3D proxy swapped cleanly)")
+		_show_toast("Exited coupe")
 
 
 func _toggle_os_focus() -> void:
@@ -264,31 +415,31 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 			var next_on: bool = not bool(rack.get("powered", true))
 			PlatformSim.set_node_power(&"bunker_rack_01", next_on)
 			_refresh_rack_lights()
-			_show_toast("Fuse Box -> Server Bunker power=%s" % str(next_on))
+			_show_toast("FUSE BOX  ->  Bunker Power: %s" % ("ON" if next_on else "OFF"))
 		&"wifi_drop":
 			_os_ui.graph.nodes["relay_01"]["discovered"] = true
 			_os_ui.graph.nodes["cam_hub"]["discovered"] = true
 			_os_ui.graph.graph_changed.emit()
-			_show_toast("Wi-Fi Proximity Drop: relay_01 & cam_hub revealed in Nightjar OS")
+			_show_toast("WI-FI DROP  ->  relay_01 & cam_hub unlocked in OS")
 		&"signal_jammer":
 			_jammer_active = true
 			_os_ui.graph.mask_time_left = 30.0
-			_show_toast("Signal Jammer deployed: wireless trace masked 30s")
+			_show_toast("SIGNAL JAMMER ACTIVE  ->  Trace masked 30s")
 		&"cold_stash":
 			if LedgerService.spend_fiat(200.0):
 				LedgerService.cold_wallets["safehouse_drive"] = float(LedgerService.cold_wallets.get("safehouse_drive", 0.0)) + 200.0
 			SaveSystem.save_slot(1)
-			_show_toast("Cold Wallet updated & slot 1 saved atomically")
+			_show_toast("COLD WALLET UPDATED  ->  Saved slot 1")
 		&"burn_switch":
 			HeatManager.execute_burn_protocol(&"safehouse_saltline")
-			_show_toast("BURN PROTOCOL executed: Heat -35, Trace -50, Safehouse flagged")
+			_show_toast("BURN PROTOCOL  ->  Heat -35 · Trace -50")
 
 
 func _on_cctv_hijack_changed(active: bool) -> void:
 	for r: HeatResponderAI in _responders:
 		if is_instance_valid(r):
 			r.set_cctv_tagged(active)
-	_show_toast("CCTV Hijack active: patrols tagged in cyan")
+	_show_toast("CCTV HIJACKED  ->  Patrols tagged cyan")
 
 
 func _on_node_tripped(node_id: String) -> void:
@@ -309,6 +460,7 @@ func _refresh_rack_lights() -> void:
 
 
 func _show_toast(msg: String) -> void:
-	_toast_timer = 4.0
-	if _toast_label != null:
+	_toast_timer = 3.8
+	if _toast_panel != null and _toast_label != null:
 		_toast_label.text = msg
+		_toast_panel.visible = true
