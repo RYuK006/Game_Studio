@@ -1,0 +1,23 @@
+# Godot 4+ cache and local imports
+.godot/
+.nomedia
+
+# Export builds and logs
+builds/
+*.log
+*.tmp
+
+# Blender / authoring backups
+*.blend1
+*.blend2
+*.bak
+
+# Python / validation cache
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# OS files
+Thumbs.db
+.DS_Store
