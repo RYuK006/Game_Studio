@@ -90,8 +90,10 @@ func open_capture_arc(context: Dictionary) -> void:
 	_seized_snapshot = LedgerService.seize_location_assets(&"safehouse_drive")
 	visible = true
 	var reason: String = str(context.get("reason", "detained"))
-	_summary_label.text = "Status: %s. Hot Ledger frozen pending audit.\nOnsite cold-storage seizure record: %s" % [
+	var exhibits: PackedStringArray = FactionTracker.build_interrogation_exhibits()
+	_summary_label.text = "Status: %s. Hot Ledger frozen pending audit.\n%s\nCold-storage seizure: %s" % [
 		reason,
+		"\n".join(exhibits),
 		JSON.stringify(_seized_snapshot),
 	]
 
