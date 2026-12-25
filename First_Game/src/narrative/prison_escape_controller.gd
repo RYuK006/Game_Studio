@@ -47,6 +47,14 @@ func build(on_prop: Callable) -> void:
 		Color(0.28, 0.95, 0.72),
 		on_prop
 	)
+	Phase1GreyboxBuilder.add_interactable_prop(
+		self,
+		&"evidence_lockup_crate",
+		"Reclaim Seized Cold Wallet (Evidence Lockup)",
+		Vector3(4.0, 0.0, -56.0),
+		Color(0.26, 0.92, 0.56),
+		on_prop
+	)
 
 
 func begin_escape(player: PlayerController) -> void:
