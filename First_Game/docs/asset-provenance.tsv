@@ -9,3 +9,4 @@ humanoit/meta_human_pack	DENY_LIST	Epic UE EULA (Private)	no	NO_BLOCKED	Non-Engi
 humanoit/SAFE-Hair	DENY_LIST	CC BY-NC 4.0 / Research Only	no	NO_BLOCKED	public/licenses/SAFE-Hair.txt prohibits commercial use
 humanoit/after_hours_textile_v1	DENY_LIST	Nano Banana Private Output	yes	NO_BLOCKED	No redistribution clearance
 humanoit/stocking_tears	DENY_LIST	Third-party Pending Review	no	NO_BLOCKED	Distribution clearance pending
+addons/gdUnit4/	github.com/godot-gdunit-labs/gdUnit4 v6.2.3	MIT	no	yes	Test-only addon (excluded on export); Godot 4.7 compatible
