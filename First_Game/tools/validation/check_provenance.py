@@ -67,7 +67,7 @@ def main(argv: list[str]) -> int:
     discovered: list[str] = []
     if assets_dir.exists():
         for file_path in assets_dir.rglob("*"):
-            if file_path.is_file() and file_path.name not in IGNORED_NAMES and file_path.suffix != ".import":
+            if file_path.is_file() and file_path.name not in IGNORED_NAMES and file_path.suffix not in {".import", ".uid"}:
                 discovered.append(str(file_path.relative_to(project_root)).replace("\\", "/"))
 
     errors = check_paths(project_root, sorted(discovered))
