@@ -136,7 +136,10 @@ func _emit_prompt() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not active_control or GameState.mode != GameState.GameMode.FREE_ROAM:
+	if not active_control:
+		return
+	var can_act: bool = GameState.mode == GameState.GameMode.FREE_ROAM or GameState.mode == GameState.GameMode.COVER_COMBAT
+	if not can_act:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var mm: InputEventMouseMotion = event
@@ -150,7 +153,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		enter_vehicle_requested.emit()
 	elif event.is_action_pressed("crouch"):
 		is_crouching = not is_crouching
-		is_in_cover = false
+		if is_in_cover:
+			is_in_cover = false
+			GameState.transition_mode(GameState.GameMode.FREE_ROAM)
 	elif event.is_action_pressed("cover"):
 		_toggle_cover()
 	elif event.is_action_pressed("interact") and not nearby_interactables.is_empty():
@@ -162,6 +167,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _toggle_cover() -> void:
 	if is_in_cover:
 		is_in_cover = false
+		GameState.transition_mode(GameState.GameMode.FREE_ROAM)
 		return
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var origin: Vector3 = global_position + Vector3.UP * 0.85
@@ -226,7 +232,7 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	if Input.is_action_just_pressed("shoot") and _fire_cd <= 0.0:
+	if Input.is_action_just_pressed("shoot") and _fire_cd <= 0.0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_fire_weapon()
 
 
