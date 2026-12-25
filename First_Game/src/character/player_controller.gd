@@ -147,11 +147,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pitch = clampf(_pitch - mm.relative.y * 0.0024, -0.78, 0.55)
 		rotation.y = _yaw
 		_cam_pivot.rotation.x = _pitch
-	if event.is_action_pressed("os_focus"):
-		os_toggle_requested.emit()
-	elif event.is_action_pressed("enter_vehicle"):
-		enter_vehicle_requested.emit()
-	elif event.is_action_pressed("crouch"):
+	if event.is_action_pressed("crouch"):
 		is_crouching = not is_crouching
 		if is_in_cover:
 			is_in_cover = false
