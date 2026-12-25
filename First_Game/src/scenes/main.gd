@@ -352,17 +352,22 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _os_overlay.visible and event.is_action_pressed("os_focus"):
-		_close_os_focus()
+	if _capture_ui != null and _capture_ui.visible:
 		return
-	if _in_vehicle and event.is_action_pressed("enter_vehicle"):
+	if event.is_action_pressed("os_focus"):
+		_toggle_os_focus()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("enter_vehicle") and not _os_overlay.visible:
 		_toggle_vehicle_entry()
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("pause_abort"):
 		if _os_overlay.visible:
 			_close_os_focus()
 		elif DisplayServer.get_name() != "headless":
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
+		get_viewport().set_input_as_handled()
 
 
 func _toggle_vehicle_entry() -> void:
