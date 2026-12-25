@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffbe38' d='M9 6h13l-9 20H0zm16 0h6l-9 20h-6z'/%3E%3C/svg%3E" />
+<title>North Shore · Clockwise lap</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; background:#0e1920; color:#f5f4ec; font:15px/1.4 system-ui,sans-serif }
+  main { max-width:1512px; margin:auto; padding:clamp(12px,2vw,32px) }
+  header,.legend { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center }
+  header { justify-content:space-between; margin-bottom:16px }
+  h1 { font-size:clamp(19px,2vw,26px); font-weight:580; letter-spacing:-.03em; margin:0 }
+  .legend, small { color:#bcd0d6; font-size:13px }
+  .legend span { display:flex; align-items:center; gap:7px }
+  .legend i { width:11px; height:11px; display:inline-block; border:2px solid white; border-radius:50% }
+  .legend .camera { background:#ffc94f; border-color:#ffc94f }
+  .legend .angle { border:none; width:17px; height:19px; border-radius:0; background:#ffc94f; clip-path:polygon(0 50%,100% 0,100% 100%) }
+  section { display:grid; grid-template-columns:minmax(0,1fr) clamp(270px,24vw,345px); align-items:start; gap:20px }
+  figure { position:relative; margin:0 }
+  img { display:block; width:100%; height:auto }
+  svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible }
+  .shot { pointer-events:all; cursor:pointer }
+  .shot.active { --gold:#ffe45c }
+  .shot.muted { opacity:.28 }
+  .shot.active .fan { fill-opacity:.47 }
+  .shot.active .badge { fill:var(--gold) }
+  .shot.active text { fill:#132633 }
+  ol { margin:0; padding:0; list-style:none; display:grid; gap:4px }
+  li { min-width:0 }
+  button { display:flex; align-items:center; text-align:left; width:100%; gap:10px; min-height:46px; font:inherit; font-weight:520; color:inherit; padding:7px; background:none; border:none; cursor:pointer; border-radius:6px }
+  b { font-size:13px; font-weight:600; color:#ffcf61; display:grid; place-items:center; min-width:27px; height:27px; border-radius:50%; background:#253641 }
+  button span { margin-left:auto; font-size:13px; color:#c8dce2; font-variant-numeric:tabular-nums; white-space:nowrap }
+  button:hover,button[aria-pressed=true] { background:#253641 }
+  button[aria-pressed=true] b, button:hover b { color:#12222d; background:#ffcf61 }
+  .readout { padding:12px 7px; border-top:1px solid #354952; margin-top:12px }
+  p { margin:6px 0 0; color:#d5e0e1 }
+  strong { font-weight:550; color:#ffcf61 }
+  a { color:#ffcf61; text-underline-offset:3px }
+  #targets,#driving,#lap,#counterclockwise,#studies { margin-top:28px; padding-top:14px; border-top:1px solid #354952 }
+  label { color:#ffcf61; cursor:pointer }
+  select { font:inherit; background:#253641; color:#ffcf61; border:1px solid #536872; border-radius:5px; padding:6px; cursor:pointer }
+  figure img { aspect-ratio:4/3 }
+  svg.off { display:none }
+  input { vertical-align:middle; accent-color:#ffcf61 }
+  h2 { font-size:20px; font-weight:550; margin:0 }
+  .frames { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px 18px }
+  #driving .frames,#lap .frames,#counterclockwise .frames { grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)) }
+  li.approach button:not([aria-pressed=true]):not(:hover) b { color:#80e7d0 }
+  .shot.approach:not(.active) { --gold:#80e7d0 }
+  .shot.approach:not(.active) text { fill:#80e7d0 }
+  #lap .frames img { aspect-ratio:16/9; object-fit:cover }
+  #lap .legend { gap:8px 14px }
+  #lap header { scroll-margin-top:12px }
+  .frames a,.readout a { text-decoration:none; display:block }
+  .frames a:hover img,.readout a:hover img { outline:2px solid #ffcf61 }
+  .frames span,.readout span { display:flex; align-items:center; justify-content:space-between; margin-top:7px }
+  .readout a { margin-top:12px }
+  @media(max-width:640px) { .frames { grid-template-columns:1fr } }
+  @media(max-width:980px) {
+    section { grid-template-columns:1fr; gap:10px }
+    ol { grid-template-columns:1fr 1fr; grid-auto-flow:column; grid-template-rows:repeat(var(--rows),auto) }
+    aside { display:flex; flex-direction:column-reverse }
+    .readout { border:none; margin:0; padding:4px 6px 10px }
+  }
+  @media(max-width:540px) {
+    button { font-size:12px; gap:5px; padding:5px 0; display:grid; grid-template-columns:25px auto; row-gap:0 }
+    button span { margin:0; grid-column:2; font-size:12px }
+    b { grid-row:1/3; min-width:23px; height:23px }
+    .legend { gap:6px 12px; font-size:12px }
+  }
+</style>
+<main>
+  <header>
+    <h1 id="cameras">North Shore · Clockwise lap</h1>
+    <div class="legend">
+      <span><i class="camera"></i>Camera</span>
+      <span><i class="angle"></i>76° horizontal view</span>
+      <span><i></i>Subject</span>
+      <span>↑ North</span>
+      <select id="artwork" aria-label="Map view">
+        <option value="aerial">Morning</option>
+        <option value="evening">Late afternoon</option>
+        <option value="layout">Route drawing</option>
+      </select>
+      <label><input id="markers" type="checkbox"> Cameras</label>
+      <a id="full">Full size ↗</a>
+      <a href="#counterclockwise">Reverse views ↓</a>
+      <a href="#lap">Chase views ↓</a>
+      <a href="#studies">Route studies ↓</a>
+      <a href="#targets">9 locations ↓</a>
+      <a href="#driving">R34 ↓</a>
+    </div>
+  </header>
+  <section>
+    <figure>
+      <img width="1448" height="1086" alt="Two piers below the village and one beneath Cherry Lane. The road climbs through cedar hairpins to the shrine and returns via the eastern rice terraces.">
+      <svg aria-hidden="true" style="--gold:#ffca44"></svg>
+    </figure>
+    <aside>
+      <ol aria-label="Select a camera position"></ol>
+      <div class="readout" aria-live="polite"></div>
+    </aside>
+  </section>
+  <div id="counterclockwise">
+    <header>
+      <h2>Reverse direction · Location studies</h2>
+      <div class="legend">
+        <label><input id="opposite" type="checkbox"> Show opposite approaches</label>
+        <a href="#cameras">Camera map ↑</a>
+      </div>
+    </header>
+    <div class="frames"></div>
+  </div>
+  <div id="lap">
+    <header>
+      <h2>Earlier circuit · Counterclockwise chase views</h2>
+      <div class="legend">
+        <a href="#cameras">Camera map ↑</a>
+      </div>
+    </header>
+    <div class="frames"></div>
+  </div>
+  <div id="studies">
+    <header>
+      <h2>Route studies · Landscape and village</h2>
+      <div class="legend">
+        <a href="#cameras">Camera map ↑</a>
+      </div>
+    </header>
+    <div class="frames">
+      <a href="photoreal/19-shrine-bend.png">
+        <img src="photoreal/19-shrine-bend.png" loading="lazy" alt="The Skyline approaches the vermilion gate as the gravel road curves right">
+        <span>Upper shrine · Clockwise<small>1.22 km</small></span>
+      </a>
+      <a href="photoreal/07-village-and-farms.webp">
+        <img src="photoreal/07-village-and-farms.webp" loading="lazy" alt="Village grid, farm curve, rice terraces and the return to the lake">
+        <span>Village and farms<small>Concepts</small></span>
+      </a>
+      <a href="photoreal/08-pier-and-forest.webp">
+        <img src="photoreal/08-pier-and-forest.webp" loading="lazy" alt="Fishing pier, northern climb, timber yard and wet forest bend">
+        <span>Pier and forest<small>Concepts</small></span>
+      </a>
+      <a href="photoreal/09-village-road.webp">
+        <img src="photoreal/09-village-road.webp" loading="lazy" alt="Cottage, workshop, farmhouse and storehouse · Concepts">
+        <span>Roadside houses<small>Concepts</small></span>
+      </a>
+      <a href="photoreal/10-village-lake.webp">
+        <img src="photoreal/10-village-lake.webp" loading="lazy" alt="Inn, courtyard house, fishing shed and townhouse · Concepts">
+        <span>Lakeside houses<small>Concepts</small></span>
+      </a>
+      <a href="photoreal/12-village-junctions.webp">
+        <img src="photoreal/12-village-junctions.webp" loading="lazy" alt="Tiled gates, farm stand, lake lane and noticeboard">
+        <span>Village junctions<small>Concepts</small></span>
+      </a>
+      <a href="photoreal/13-orchard-and-shop.webp">
+        <img src="photoreal/13-orchard-and-shop.webp" loading="lazy" alt="Flowering pears, downhill view, grocery forecourt and orchard lane">
+        <span>Orchard and shop<small>Concepts</small></span>
+      </a>
+    </div>
+  </div>
+  <div id="targets">
+    <header>
+      <h2>North shore · Visual targets</h2>
+      <a href="#cameras">Camera map ↑</a>
+    </header>
+    <div class="frames"></div>
+  </div>
+  <div id="driving">
+    <header>
+      <h2>Skyline GT-R · Earlier chase studies</h2>
+      <a id="sheet" href="r34-model-sheet.png">R34 model sheet ↗</a>
+      <a href="#cameras">Camera map ↑</a>
+    </header>
+    <div class="frames"></div>
+  </div>
+</main>
+<script>
+// Coordinates mark the visible subjects on each 1448 × 1086 aerial.
+// Azimuth runs clockwise from north. The fan length only indicates composition.
+// Keep the game camera numbers stable when a location study is retired.
+const locations = [
+  {id:1,name:'Village shop',camera:[795,780],subject:[773,766],heading:302,
+   note:'Look to the right for the striped awning and bicycle just before the gravel meets the lower bridge approach.'},
+  {id:2,name:'Shrine approach',camera:[168,215],subject:[157,188],heading:338,
+   note:'Look up the mossy steps through the torii to the timber hall. From the road the gate passes on the left at the right hairpin.'},
+  {id:3,name:'Cedar hairpin',camera:[365,330],subject:[400,305],heading:57,
+   note:'Start on the climbing straight. Frame the inside of the left turn with the higher road visible beyond it.'},
+  {id:4,name:'Fuji lookout',camera:[455,158],subject:[465,164],heading:156,
+   note:'Look past the pavilion on the left and over the timber rail to the river mouth, village piers and Fuji.'},
+  {id:5,name:'Upper bridge',camera:[617,211],subject:[673,214],heading:93,
+   note:'Start on the west bank before the railing. Follow the deck across the gorge to the uphill bend.'},
+  {id:6,name:'Timber yard',camera:[856,154],subject:[896,141],heading:80,
+   note:'Approach on the rising gravel road. Frame the log piles on the left as the road curls right past the sheds.'},
+  {id:7,name:'Farm bends',camera:[1212,491],subject:[1108,534],heading:263,
+   note:'Look down the terrace edge into the left bend, with sunflowers on the inside and the next sweep beyond.'},
+  {id:8,name:'Cherry lane',camera:[955,710],subject:[853,755],heading:250,
+   note:'Before the shoreline curve, follow the blossoms toward the river. Leave a glimpse of the lake on the left.'},
+  {id:9,name:'Lower bridge',camera:[734,785],subject:[647,771],heading:276,
+   note:'From the dirt approach, frame the change to asphalt, the railings and the first village roofs across the water.'},
+];
+const approaches = [
+  {id:11,name:'Lower bridge eastbound',camera:[564,767],subject:[656,777],heading:96,opposite:9,
+   note:'Leave the village on asphalt. The lake opens on the right, with Cherry Lane straight ahead across the river.'},
+  {id:12,name:'Sunflower climb',camera:[1125,577],subject:[1106,532],heading:337,opposite:7,
+   note:'Climb into the right turn between sunflower fields. A timber shed and an orange mirror mark the outside of the bend.'},
+  {id:13,name:'Cedar descent',camera:[370,259],subject:[401,282],heading:126,opposite:3,
+   note:'Descend into the right hairpin. The guardrail follows the outer edge across the trees, with hydrangeas on the inside bank.'}
+];
+const shots=locations.concat(approaches);
+const svg=document.querySelector('svg'), list=document.querySelector('ol');
+const readout=document.querySelector('.readout'), map=document.querySelector('figure');
+const artwork=document.querySelector('#artwork'), markers=document.querySelector('#markers');
+function changeMap(){
+  const path='north-shore-'+artwork.value+'.png';
+  map.querySelector('img').src=path;
+  document.querySelector('#full').href=path;
+}
+artwork.onchange=changeMap;
+markers.onchange=()=>svg.classList.toggle('off',!markers.checked);
+changeMap();
+markers.onchange();
+const lapViews=[
+  ['04-eastern-piers','Eastern piers','0.50','Two piers to the right as the road climbs left along Cherry Lane'],
+  ['05-upper-shrine','Upper shrine','2.28','Stone steps and a vermilion gate above the left hairpin'],
+  ['06-western-pier','Western pier','3.25','A single jetty under Mount Fuji at the gravel fork']
+];
+function showLap(){
+  document.querySelector('#lap .frames').innerHTML=lapViews.map(([file,name,km,alt])=>{
+    const path='photoreal/'+file+'.png';
+    return `<a href="${path}" aria-label="Open ${name} · Concept">
+      <img src="${path}" alt="${alt}" loading="lazy">
+      <span>${name}<small>${km} km</small></span></a>`;
+  }).join('');
+}
+showLap();
+const rad=Math.PI/180, half=38*rad;
+const compass=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const bearing=h=>String(h).padStart(3,'0')+'° '+compass[Math.round(h/22.5)%16];
+function frameLink(shot,preview=false) {
+  const number=String(shot.id).padStart(2,'0');
+  const path='targets/'+number+'-'+shot.name.toLowerCase().replaceAll(' ','-')+'.png';
+  const caption=preview ? 'Open full size ↗' : number+' · '+shot.name;
+  const detail=preview ? '1672 × 941' : bearing(shot.heading);
+  return `<a href="${path}" aria-label="Open full-size ${shot.name}">
+    <img src="${path}" alt="${shot.name}" width="1672" height="941" loading="${preview?'eager':'lazy'}">
+    <span>${caption}<small>${detail}</small></span></a>`;
+}
+const opposite=document.querySelector('#opposite');
+function showApproaches(){
+  const frames=document.querySelector('#counterclockwise .frames');
+  frames.innerHTML=approaches.map(shot=>{
+    const reverse=locations.find(view=>view.id===shot.opposite);
+    return frameLink(opposite.checked?reverse:shot);
+  }).join('');
+}
+opposite.onchange=showApproaches;
+function showArtwork(){
+  list.style.setProperty('--rows',Math.ceil(shots.length/2));
+  shots.forEach(({id,name,heading,opposite},i)=>{
+    const li=document.createElement('li');
+    if(opposite) li.className='approach';
+    li.innerHTML='<button type="button"><b>'+id+'</b>'+name+'<span>'+bearing(heading)+'</span></button>';
+    li.firstChild.onclick=()=>select(i);
+    list.append(li);
+  });
+  showApproaches();
+  document.querySelector('#targets .frames').innerHTML=locations.map(shot=>frameLink(shot)).join('');
+  const chase=[['switchbacks-chase.png','Fuji descent'],
+    ['photoreal/02-cedar-hairpin.png','Cedar hairpin'],
+    ['photoreal/03-cherry-lane.png','Cherry Lane']
+  ];
+  document.querySelector('#driving .frames').innerHTML=chase.map(([path,name])=>
+    `<a href="${path}"><img src="${path}" alt="" width="1672" height="941" loading="lazy"><span>${name}</span></a>`
+  ).join('');
+  draw();
+}
+let selected=-1;
+function select(index) {
+  selected=index===selected && markers.checked ? -1 : index;
+  if (selected>=0) {
+    markers.checked=true;
+    markers.onchange();
+  }
+  updateSelection();
+}
+function updateSelection(){
+  for(let i=0;i<shots.length;i++) {
+    list.children[i].firstChild.setAttribute('aria-pressed',String(i===selected));
+    svg.children[i].classList.toggle('active',i===selected);
+    svg.children[i].classList.toggle('muted',selected!==-1 && i!==selected);
+  }
+  const shot=shots[selected];
+  readout.innerHTML=shot ? '<strong>'+shot.id+' · '+shot.name+' · '+bearing(shot.heading)+'</strong>'+frameLink(shot,true)+'<p>'+shot.note+'</p>'
+    : '<small>Headings measured clockwise from north</small><p>Select a camera to see its view. Switch maps to compare the same spot in each.</p>';
+}
+function draw(){
+  const w=map.clientWidth, k=w/1448, radius=w<550?10:14;
+  svg.setAttribute('viewBox','0 0 '+w+' '+(1086*k));
+  svg.innerHTML=shots.map(({id,camera:[x,y],subject:[tx,ty],heading},i)=>{
+    const d=Math.hypot(tx-x,ty-y)*k;
+    const r=Math.max(d+9,68*k,21);
+    const a=r*Math.cos(half), b=r*Math.sin(half);
+    const fan='M0 0L'+a+' '+(-b)+' A'+r+' '+r+' 0 0 1 '+a+' '+b+'Z';
+    const offset=radius+6;
+    // Keep number tags away from the adjacent views at both bridges.
+    const labelAngle=({1:-73,5:-116,9:56,11:130,12:62,13:-110}[id] ?? heading+90)*rad;
+    const dx=Math.cos(labelAngle)*offset,dy=Math.sin(labelAngle)*offset;
+    return `<g transform="translate(${x*k} ${y*k})" class="shot${shots[i].opposite?' approach':''}" data-index="${i}">
+      <g transform="rotate(${heading-90})">
+        <path d="${fan}" stroke="#0a1823" stroke-width="4" fill="none" stroke-opacity=".8"/>
+        <path class="fan" d="${fan}" stroke="var(--gold)" stroke-width="2" fill="var(--gold)" fill-opacity=".29"/>
+        <path d="M0 0H${r-4}m-6 -4l6 4 -6 4" stroke="#142631" stroke-width="3.5" fill="none"/>
+        <path d="M0 0H${r-4}m-6 -4l6 4 -6 4" stroke="#fffbea" stroke-width="1.6" fill="none"/>
+      </g>
+      <g transform="translate(${(tx-x)*k} ${(ty-y)*k})">
+        <circle r="5" stroke="#102333" stroke-width="5" fill="none"/>
+        <circle r="5" stroke="white" stroke-width="2.4" fill="none"/>
+      </g>
+      <path d="M0 0L${dx} ${dy}" stroke="#102333" stroke-width="4"/>
+      <circle r="4.3" fill="var(--gold)" stroke="#102333" stroke-width="1.8"/>
+      <circle class="badge" cx="${dx}" cy="${dy}" r="${radius}" fill="#102333" stroke="white" stroke-width="2"/>
+      <text x="${dx}" y="${dy+4}" text-anchor="middle" fill="white" font-size="${radius<12?11:14}" font-weight="650">${id}</text>
+    </g>`;
+  }).join('');
+  updateSelection();
+}
+svg.onclick=e=>{
+  const shot=e.target.closest('.shot');
+  if(shot)select(Number(shot.dataset.index));
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')select(-1)});
+showArtwork();
+new ResizeObserver(draw).observe(map);
+</script>
+</html>

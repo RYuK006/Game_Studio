@@ -1,0 +1,18 @@
+.gitattributes eol=lf
+*.bat eol=crlf
+*.sh eol=lf
+*.md eol=lf
+*.csv eol=crlf
+*.vcxproj eol=crlf
+*.vcxproj.filters eol=crlf
+*.h eol=lf
+*.cpp eol=lf
+*.cxx eol=lf
+*.cs eol=lf
+*.mjs eol=lf
+CMakeLists.txt eol=lf
+
+*.lib filter=lfs diff=lfs merge=lfs -text
+*.png filter=lfs diff=lfs merge=lfs -text
+*.ttf filter=lfs diff=lfs merge=lfs -text
+*.dll filter=lfs diff=lfs merge=lfs -text
