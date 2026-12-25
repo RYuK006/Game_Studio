@@ -138,7 +138,11 @@ func _emit_prompt() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active_control:
 		return
-	var can_act: bool = GameState.mode == GameState.GameMode.FREE_ROAM or GameState.mode == GameState.GameMode.COVER_COMBAT
+	var can_act: bool = (
+		GameState.mode == GameState.GameMode.FREE_ROAM
+		or GameState.mode == GameState.GameMode.COVER_COMBAT
+		or GameState.mode == GameState.GameMode.ESCAPE_ARC
+	)
 	if not can_act:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
