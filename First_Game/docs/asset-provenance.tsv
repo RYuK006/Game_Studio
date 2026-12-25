@@ -1,0 +1,11 @@
+path	source	license	ai_generated	commercial_ao_ok	evidence_or_notes
+godot-mcp/	RYuK006/Game_Studio (Solomon Elias)	MIT	no	yes	godot-mcp/LICENSE; patched ESM bug & version 0.1.1
+Claude-Code-Game-Studios/	RYuK006/Game_Studio (Donchitos)	MIT	no	yes	Claude-Code-Game-Studios/LICENSE; docs/templates only
+material-maker/	RYuK006/Game_Studio (Rodolphe Suescun)	MIT	no	yes	material-maker/LICENSE.md; prefer 1.8 release binary
+ACE-Step-1.5/	RYuK006/Game_Studio (ACEStep)	MIT	tool_only	conditional	Log every generated track in docs/ai-asset-log.md & verify originality
+fuji-drift/assets/r34/r34.glb	BLOCKED_UNTIL_DEBRANDED	MIT (code) / Trademark Risk	mixed	no	Must strip SKYLINE/Nissan badges & replace synthetic imagegen textures
+motionbricks/assets/motions/	DENY_LIST	NVIDIA Sample Data Eval License	no	NO_BLOCKED	LICENSE.txt §2(e)(viii),(x),(xi) bars obscene/violent/illegal use
+humanoit/meta_human_pack	DENY_LIST	Epic UE EULA (Private)	no	NO_BLOCKED	Non-Engine redistribution & EULA restrictions; zero NSFW controls
+humanoit/SAFE-Hair	DENY_LIST	CC BY-NC 4.0 / Research Only	no	NO_BLOCKED	public/licenses/SAFE-Hair.txt prohibits commercial use
+humanoit/after_hours_textile_v1	DENY_LIST	Nano Banana Private Output	yes	NO_BLOCKED	No redistribution clearance
+humanoit/stocking_tears	DENY_LIST	Third-party Pending Review	no	NO_BLOCKED	Distribution clearance pending
