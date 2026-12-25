@@ -1,6 +1,6 @@
 class_name CaptureArcController
 extends Control
-## Non-reload Capture / Asset Seizure / Interrogation / Plea-Deal stub UI (Phase 1).
+## Styled Civic Spire Interrogation dossier UI (non-reload Capture Arc).
 
 signal resolution_complete(outcome: StringName)
 
@@ -17,39 +17,66 @@ func _ready() -> void:
 
 func _build_ui() -> void:
 	var bg: ColorRect = ColorRect.new()
-	bg.color = Color(0.02, 0.025, 0.04, 0.92)
+	bg.color = Color(0.015, 0.018, 0.028, 0.90)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	var card: PanelContainer = PanelContainer.new()
+	card.custom_minimum_size = Vector2(620, 0)
+	card.add_theme_stylebox_override("panel", NoirTheme.make_panel(NoirTheme.BG_OBSIDIAN, NoirTheme.ACCENT_RED, 8, 2, 26, 22))
+	center.add_child(card)
+
 	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_CENTER)
-	vbox.custom_minimum_size = Vector2(560, 260)
-	vbox.position = Vector2(-280, -130)
 	vbox.add_theme_constant_override("separation", 12)
-	add_child(vbox)
+	card.add_child(vbox)
+
+	var badge: Label = Label.new()
+	badge.text = "CASE FILE // VP-4418  ·  DETAINED"
+	badge.add_theme_font_size_override("font_size", 11)
+	badge.add_theme_color_override("font_color", NoirTheme.ACCENT_RED)
+	vbox.add_child(badge)
 
 	var title: Label = Label.new()
-	title.text = "CIVIC SPIRE — INTERROGATION WING (CAPTURE ARC)"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", Color(0.95, 0.35, 0.35))
+	title.text = "CIVIC SPIRE — INTERROGATION WING"
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", NoirTheme.TEXT_PRIMARY)
 	vbox.add_child(title)
+
+	var rule: ColorRect = ColorRect.new()
+	rule.custom_minimum_size = Vector2(0, 2)
+	rule.color = NoirTheme.ACCENT_RED * Color(1, 1, 1, 0.55)
+	vbox.add_child(rule)
 
 	_summary_label = Label.new()
 	_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_summary_label.add_theme_color_override("font_color", NoirTheme.TEXT_MUTED)
 	vbox.add_child(_summary_label)
 
 	var b_hold: Button = Button.new()
-	b_hold.text = "1. Hold Out (Stay Silent -> Holding Lockup / Escape Arc Flag)"
+	b_hold.text = "  [1]  HOLD OUT  —  Stay silent (Queues Holding / Escape Arc)"
+	b_hold.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b_hold.custom_minimum_size = Vector2(0, 44)
+	NoirTheme.style_button(b_hold, NoirTheme.ACCENT_RED)
 	b_hold.pressed.connect(func() -> void: resolve(&"hold_out"))
 	vbox.add_child(b_hold)
 
 	var b_plea: Button = Button.new()
-	b_plea.text = "2. Take Plea Deal (Heat -> T0, Informant Flag Active)"
+	b_plea.text = "  [2]  PLEA DEAL  —  Reset Heat to T0 (Activates Informant Flag)"
+	b_plea.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b_plea.custom_minimum_size = Vector2(0, 44)
+	NoirTheme.style_button(b_plea, NoirTheme.ACCENT_AMBER)
 	b_plea.pressed.connect(func() -> void: resolve(&"plea_deal"))
 	vbox.add_child(b_plea)
 
 	var b_bribe: Button = Button.new()
-	b_bribe.text = "3. Bribe Out (Cost: 500 VSP-Fiat, Heat -> T1)"
+	b_bribe.text = "  [3]  BRIBE OUT  —  Pay 500 VSP-Fiat (Drops Heat to T1)"
+	b_bribe.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b_bribe.custom_minimum_size = Vector2(0, 44)
+	NoirTheme.style_button(b_bribe, NoirTheme.ACCENT_CYAN)
 	b_bribe.pressed.connect(func() -> void: resolve(&"bribe_out"))
 	vbox.add_child(b_bribe)
 
@@ -63,7 +90,7 @@ func open_capture_arc(context: Dictionary) -> void:
 	_seized_snapshot = LedgerService.seize_location_assets(&"safehouse_drive")
 	visible = true
 	var reason: String = str(context.get("reason", "detained"))
-	_summary_label.text = "Detained (%s). Hot Ledger FROZEN. Onsite assets audited: %s. Choose your response — no instant reload:" % [
+	_summary_label.text = "Status: %s. Hot Ledger frozen pending audit.\nOnsite cold-storage seizure record: %s" % [
 		reason,
 		JSON.stringify(_seized_snapshot),
 	]
