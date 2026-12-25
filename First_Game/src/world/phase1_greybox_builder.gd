@@ -159,7 +159,9 @@ static func build_world(root: Node3D, on_prop: Callable, laptop_tex: Texture2D) 
 
 	add_box(root, "StreetGround", Vector3(0.0, -0.25, 0.0), Vector3(200.0, 0.5, 200.0), asphalt_mat)
 	add_box(root, "BorderN", Vector3(0.0, 0.9, -100.0), Vector3(200.0, 1.8, 1.0), cover_mat)
-	add_box(root, "BorderS", Vector3(0.0, 0.9, 100.0), Vector3(200.0, 1.8, 1.0), cover_mat)
+	# Open central causeway gap (X=-12..+12) leading south to Ward 2: Berth 14
+	add_box(root, "BorderSL", Vector3(-56.0, 0.9, 100.0), Vector3(88.0, 1.8, 1.0), cover_mat)
+	add_box(root, "BorderSR", Vector3(56.0, 0.9, 100.0), Vector3(88.0, 1.8, 1.0), cover_mat)
 	add_box(root, "BorderE", Vector3(100.0, 0.9, 0.0), Vector3(1.0, 1.8, 200.0), cover_mat)
 	add_box(root, "BorderW", Vector3(-100.0, 0.9, 0.0), Vector3(1.0, 1.8, 200.0), cover_mat)
 
