@@ -34,6 +34,8 @@ var _ambience: ProceduralNoirAudio = null
 var _berth14_node: Node3D = null
 var _spawned_tiers: Dictionary = {}
 var _minimap: NoirMinimap = null
+var _title_ui: AgeGateTitleUI = null
+var _pause_ui: PauseSettingsUI = null
 
 var _in_vehicle: bool = false
 var _near_vehicle: bool = false
@@ -75,7 +77,7 @@ func _ready() -> void:
 	_connect_events()
 	_print_boot_banner()
 	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _print_boot_banner() -> void:
@@ -373,6 +375,29 @@ func _build_hud_and_overlays() -> void:
 	_dossier_ui.fast_travel_requested.connect(_fast_travel_to_ward)
 	canvas.add_child(_dossier_ui)
 
+	_pause_ui = PauseSettingsUI.new()
+	_pause_ui.resume_requested.connect(func() -> void:
+		if DisplayServer.get_name() != "headless":
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	)
+	_pause_ui.rain_toggled.connect(func(enabled: bool) -> void:
+		var rain: Node = get_node_or_null("CoastalRain")
+		if rain is GPUParticles3D:
+			(rain as GPUParticles3D).emitting = enabled
+	)
+	_pause_ui.toast_requested.connect(_show_toast)
+	canvas.add_child(_pause_ui)
+
+	_title_ui = AgeGateTitleUI.new()
+	_title_ui.game_started.connect(func(load_save: bool) -> void:
+		if load_save:
+			var err: Error = SaveSystem.load_slot(1)
+			_show_toast("Loaded Slot 1" if err == OK else "No save found — started fresh")
+		if DisplayServer.get_name() != "headless":
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	)
+	canvas.add_child(_title_ui)
+
 
 func _connect_events() -> void:
 	EventBus.heat_tier_changed.connect(func(old_t: int, new_t: int) -> void:
@@ -428,9 +453,9 @@ func _process(delta: float) -> void:
 
 	var active_pos: Vector3 = _vehicle.global_position if _in_vehicle else _player.global_position
 	if _reticle != null:
-		_reticle.visible = (not _in_vehicle) and (not _os_overlay.visible) and (not _capture_ui.visible)
+		_reticle.visible = (not _in_vehicle) and (not _os_overlay.visible) and (not _capture_ui.visible) and (not _title_ui.visible) and (not _pause_ui.visible)
 	if _minimap != null:
-		_minimap.visible = (not _os_overlay.visible) and (not _capture_ui.visible)
+		_minimap.visible = (not _os_overlay.visible) and (not _capture_ui.visible) and (not _title_ui.visible) and (not _pause_ui.visible)
 		var blips: Array[Dictionary] = []
 		for r: HeatResponderAI in _responders:
 			if is_instance_valid(r):
@@ -483,6 +508,19 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _capture_ui != null and _capture_ui.visible:
 		return
+	if _title_ui != null and _title_ui.visible:
+		return
+	if event.is_action_pressed("pause_abort"):
+		if _os_overlay.visible:
+			_close_os_focus()
+		elif _dossier_ui != null and _dossier_ui.visible:
+			_dossier_ui.toggle_dossier()
+		elif _pause_ui != null:
+			_pause_ui.toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if _pause_ui != null and _pause_ui.visible:
+		return
 	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_M:
 		if _dossier_ui != null and not _os_overlay.visible:
 			_dossier_ui.toggle_dossier()
@@ -496,12 +534,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_vehicle_entry()
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("pause_abort"):
-		if _os_overlay.visible:
-			_close_os_focus()
-		elif DisplayServer.get_name() != "headless":
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
-		get_viewport().set_input_as_handled()
 
 
 func _toggle_vehicle_entry() -> void:
