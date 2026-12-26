@@ -162,8 +162,11 @@ static func build_world(root: Node3D, on_prop: Callable, laptop_tex: Texture2D) 
 	# Open central causeway gap (X=-12..+12) leading south to Ward 2: Berth 14
 	add_box(root, "BorderSL", Vector3(-56.0, 0.9, 100.0), Vector3(88.0, 1.8, 1.0), cover_mat)
 	add_box(root, "BorderSR", Vector3(56.0, 0.9, 100.0), Vector3(88.0, 1.8, 1.0), cover_mat)
-	add_box(root, "BorderE", Vector3(100.0, 0.9, 0.0), Vector3(1.0, 1.8, 200.0), cover_mat)
-	add_box(root, "BorderW", Vector3(-100.0, 0.9, 0.0), Vector3(1.0, 1.8, 200.0), cover_mat)
+	# Open east/west causeway gaps (Z=-6..+18) leading to Ward 3 Glass Basin & Ward 4 Undergrid
+	add_box(root, "BorderEN", Vector3(100.0, 0.9, -53.0), Vector3(1.0, 1.8, 94.0), cover_mat)
+	add_box(root, "BorderES", Vector3(100.0, 0.9, 59.0), Vector3(1.0, 1.8, 82.0), cover_mat)
+	add_box(root, "BorderWN", Vector3(-100.0, 0.9, -53.0), Vector3(1.0, 1.8, 94.0), cover_mat)
+	add_box(root, "BorderWS", Vector3(-100.0, 0.9, 59.0), Vector3(1.0, 1.8, 82.0), cover_mat)
 
 	# Road lane markings along cross-intersection
 	for z_i: int in range(-8, 9):
