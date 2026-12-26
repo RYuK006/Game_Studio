@@ -4,6 +4,7 @@ extends Control
 
 signal close_requested()
 signal toast_requested(msg: String)
+signal finale_requested()
 
 var _factions: FactionTracker = null
 var _rows_box: VBoxContainer = null
@@ -88,6 +89,15 @@ func _build_ui() -> void:
 		toast_requested.emit("Loaded slot 1" if err == OK else "No save in slot 1")
 	)
 	btn_row.add_child(load_btn)
+
+	var finale_btn: Button = Button.new()
+	finale_btn.text = "FINALE"
+	NoirTheme.style_button(finale_btn, NoirTheme.ACCENT_CYAN)
+	finale_btn.pressed.connect(func() -> void:
+		visible = false
+		finale_requested.emit()
+	)
+	btn_row.add_child(finale_btn)
 
 	var close_btn: Button = Button.new()
 	close_btn.text = "CLOSE [M]"
