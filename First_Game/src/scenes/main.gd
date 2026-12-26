@@ -33,6 +33,7 @@ var _dossier_ui: FactionDossierOverlay = null
 var _ambience: ProceduralNoirAudio = null
 var _berth14_node: Node3D = null
 var _spawned_tiers: Dictionary = {}
+var _minimap: NoirMinimap = null
 
 var _in_vehicle: bool = false
 var _near_vehicle: bool = false
@@ -303,6 +304,12 @@ func _build_hud_and_overlays() -> void:
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(_toast_panel)
 
+	# 2D 6-ward radar minimap (bottom-left above vitals)
+	_minimap = NoirMinimap.new()
+	_minimap.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_minimap.position = Vector2(20, -288)
+	canvas.add_child(_minimap)
+
 	_toast_label = Label.new()
 	_toast_label.add_theme_font_size_override("font_size", 12)
 	_toast_label.add_theme_color_override("font_color", NoirTheme.ACCENT_AMBER)
@@ -419,10 +426,18 @@ func _process(delta: float) -> void:
 		if _prompt_label != null:
 			_prompt_label.text = prompt_txt
 
+	var active_pos: Vector3 = _vehicle.global_position if _in_vehicle else _player.global_position
 	if _reticle != null:
 		_reticle.visible = (not _in_vehicle) and (not _os_overlay.visible) and (not _capture_ui.visible)
+	if _minimap != null:
+		_minimap.visible = (not _os_overlay.visible) and (not _capture_ui.visible)
+		var blips: Array[Dictionary] = []
+		for r: HeatResponderAI in _responders:
+			if is_instance_valid(r):
+				blips.append({"pos": r.global_position, "tier": r.tier, "tagged": r.is_tagged_by_cctv})
+		var active_yaw: float = _vehicle.rotation.y if _in_vehicle else _player.rotation.y
+		_minimap.update_radar(active_pos, active_yaw, _vehicle.global_position, _in_vehicle, blips)
 
-	var active_pos: Vector3 = _vehicle.global_position if _in_vehicle else _player.global_position
 	var resolved_ward: StringName = WardStreamer.resolve_ward_id(active_pos)
 	if resolved_ward != GameState.active_ward_id:
 		GameState.active_ward_id = resolved_ward
