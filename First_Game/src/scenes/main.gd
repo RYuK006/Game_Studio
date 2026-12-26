@@ -68,6 +68,7 @@ func _ready() -> void:
 	_ambience.name = "ProceduralNoirAudio"
 	add_child(_ambience)
 	_berth14_node = Berth14WardBuilder.build_ward(self, _on_world_prop_triggered)
+	GlassBasinAndUndergridBuilder.build_wards(self, _on_world_prop_triggered)
 	_build_hud_and_overlays()
 	_connect_events()
 	_print_boot_banner()
@@ -360,6 +361,7 @@ func _build_hud_and_overlays() -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	)
 	_dossier_ui.toast_requested.connect(_show_toast)
+	_dossier_ui.finale_requested.connect(_open_finale_ending)
 	canvas.add_child(_dossier_ui)
 
 
@@ -422,14 +424,21 @@ func _process(delta: float) -> void:
 	var resolved_ward: StringName = WardStreamer.resolve_ward_id(active_pos)
 	if resolved_ward != GameState.active_ward_id:
 		GameState.active_ward_id = resolved_ward
-		_show_toast("ENTERED WARD  ->  %s" % ("BERTH 14 (DOCKS)" if resolved_ward == &"berth_14" else "SALTLINE VICE"))
+		var ward_names: Dictionary = {
+			"saltline_vice": "SALTLINE VICE",
+			"berth_14": "BERTH 14 (DOCKS)",
+			"glass_basin": "GLASS BASIN (FINANCIAL)",
+			"undergrid": "UNDERGRID (ARCADE)",
+		}
+		_show_toast("ENTERED WARD  ->  %s" % str(ward_names.get(String(resolved_ward), "SALTLINE VICE")))
 
 	if _hp_bar != null:
 		_hp_bar.value = _player.hp
 	if _paranoia_bar != null:
 		_paranoia_bar.value = HeatManager.paranoia
 	if _mode_badge != null:
-		var ward_tag: String = "B14" if resolved_ward == &"berth_14" else "SV"
+		var ward_tags: Dictionary = {"saltline_vice": "SV", "berth_14": "B14", "glass_basin": "GB", "undergrid": "UG"}
+		var ward_tag: String = str(ward_tags.get(String(resolved_ward), "SV"))
 		var mode_str: String = "%s · CAR %.0f KM/H" % [ward_tag, absf(_vehicle.math.forward) * 3.6] if _in_vehicle else ("%s · OS FOCUS" % ward_tag if _os_overlay.visible else ("%s · COVER" % ward_tag if _player.is_in_cover else ("%s · CROUCH" % ward_tag if _player.is_crouching else "%s · FOOT" % ward_tag)))
 		_mode_badge.text = mode_str
 	if _ledger_label != null:
@@ -577,6 +586,10 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 				_show_toast("Need 600 VSP-Fiat to rent colocation cage")
 		&"halvorsen_contact":
 			_open_halvorsen_dialogue()
+		&"aurelia_contact":
+			_open_bellamy_dialogue()
+		&"sora_contact":
+			_open_sora_dialogue()
 
 
 func _open_nadia_dialogue() -> void:
@@ -610,8 +623,78 @@ func _open_halvorsen_dialogue() -> void:
 	)
 
 
+func _open_bellamy_dialogue() -> void:
+	if _dialogue_ui == null:
+		return
+	var choices: Array[Dictionary] = [
+		{"id": &"bellamy_accept", "text": "[1]  Accept Buyout & Kill-Switch (Aurelia +35, +1500 Fiat, Heat -> 0)", "accent": NoirTheme.ACCENT_CYAN},
+		{"id": &"bellamy_refuse", "text": "[2]  Refuse Buyout (Aurelia -25, Null-Meridian +15)", "accent": NoirTheme.ACCENT_RED},
+	]
+	_dialogue_ui.open_dialogue(
+		"MARCUS BELLAMY (51)",
+		"GLASS BASIN  ·  AURELIA OFFSHORE  ·  TRUST %d" % _factions.get_trust(&"aurelia_offshore"),
+		"\"Hand us the kill-switch and bury the shipping dossier. You walk out with immunity and a Breakwater keycard.\"",
+		choices
+	)
+
+
+func _open_sora_dialogue() -> void:
+	if _dialogue_ui == null:
+		return
+	var choices: Array[Dictionary] = [
+		{"id": &"sora_publish", "text": "[1]  Publish Unredacted Leak (Null-Meridian +35, Aurelia -30, Heat +22)", "accent": NoirTheme.ACCENT_AMBER},
+		{"id": &"sora_reject", "text": "[2]  Hold the Leak (Null-Meridian -20, Paranoia +8)", "accent": NoirTheme.ACCENT_CYAN},
+	]
+	_dialogue_ui.open_dialogue(
+		"SORA MIN (29)",
+		"UNDERGRID  ·  NULL-MERIDIAN  ·  TRUST %d" % _factions.get_trust(&"null_meridian"),
+		"\"Corporate facades only crack when someone flips the breaker. Publish the Aurelia dossier with us — or we fork Nightjar without you.\"",
+		choices
+	)
+
+
+func _open_finale_ending() -> void:
+	if _dialogue_ui == null:
+		return
+	var end: Dictionary = EndingResolver.resolve_ending(_factions)
+	var ep: PackedStringArray = end["epilogues"]
+	var body: String = "%s\n\n%s" % [str(end["summary"]), "\n".join(ep)]
+	var choices: Array[Dictionary] = [
+		{"id": &"ending_close", "text": "[CONTINUE FREE ROAM]", "accent": NoirTheme.ACCENT_CYAN},
+	]
+	_dialogue_ui.open_dialogue(str(end["title"]), "ACT III RESOLUTION  ·  VESPERA PORT", body, choices)
+
+
 func _on_dialogue_choice(choice_id: StringName) -> void:
 	match choice_id:
+		&"bellamy_accept":
+			_factions.adjust(&"aurelia_offshore", 35, 25)
+			GameState.set_flag(&"aurelia_buyout_accepted", true)
+			LedgerService.fiat_balance += 1500.0
+			HeatManager.heat_score = 0.0
+			HeatManager.decay_step(0.0)
+			_show_toast("BELLAMY  ->  Buyout accepted · +1500 Fiat · Heat cleared")
+			return
+		&"bellamy_refuse":
+			_factions.adjust(&"aurelia_offshore", -25, 10)
+			_factions.adjust(&"null_meridian", 15, 0)
+			_show_toast("BELLAMY  ->  Refused · Aurelia -25 · Null-Meridian +15")
+			return
+		&"sora_publish":
+			_factions.adjust(&"null_meridian", 35, 10)
+			_factions.adjust(&"aurelia_offshore", -30, 0)
+			GameState.set_flag(&"sora_leak_published", true)
+			HeatManager.add_heat(22.0, HeatManager.HeatVector.PLATFORM_POLICY)
+			_show_toast("SORA  ->  Leak published · Null-Meridian +35 · Heat +22")
+			return
+		&"sora_reject":
+			_factions.adjust(&"null_meridian", -20, 15)
+			HeatManager.add_paranoia(8.0, &"sora_fork_threat")
+			_show_toast("SORA  ->  Rejected · Null-Meridian -20")
+			return
+		&"ending_close":
+			_show_toast("Returned to Vespera Port free roam")
+			return
 		&"vex_accept":
 			_factions.adjust(&"pelagic_cartel", 20, 15)
 			PlatformSim.set_policy(&"default_salon", PlatformSim.PolicyTier.SYNDICATE_COERCED)
