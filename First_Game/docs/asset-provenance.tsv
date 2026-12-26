@@ -11,3 +11,13 @@ humanoit/after_hours_textile_v1	DENY_LIST	Nano Banana Private Output	yes	NO_BLOC
 humanoit/stocking_tears	DENY_LIST	Third-party Pending Review	no	NO_BLOCKED	Distribution clearance pending
 addons/gdUnit4/	github.com/godot-gdunit-labs/gdUnit4 v6.2.3	MIT	no	yes	Test-only addon (excluded on export); Godot 4.7 compatible
 assets/shaders/wet_asphalt.gdshader	Original (First_Game)	MIT	no	yes	Procedural wet-asphalt puddle shader authored in-repo
+assets/art/vehicles/coupe_mk4.glb	fuji-drift r34.glb (de-branded via Blender 5.3.1)	MIT	mixed	conditional	SKYLINE/GTR/Nissan badges stripped by debrand_coupe.py; audit textures before retail
+assets/art/vehicles/coupe_mk4_optics.webp	fuji-drift r34.glb (extracted by Godot)	MIT	yes	conditional	Synthetic imagegen texture per fuji-drift/assets/r34/textures.md; repaint before retail
+assets/art/vehicles/coupe_mk4_rubber.webp	fuji-drift r34.glb (extracted by Godot)	MIT	yes	conditional	Synthetic imagegen texture per fuji-drift/assets/r34/textures.md; repaint before retail
+assets/art/environment/harbor_skiffs.glb	fuji-drift/assets/boats/skiffs.glb	MIT	no	yes	Coastal harbor dock prop for Breakwater Terrace
+assets/art/environment/facade_4x4.glb	Original (generate_city_kit.py)	MIT	no	yes	Procedural 4m modular facade block
+assets/art/environment/alley_wall_8x4.glb	Original (generate_city_kit.py)	MIT	no	yes	Procedural 8m modular alley wall
+assets/art/environment/curb_strip_4m.glb	Original (generate_city_kit.py)	MIT	no	yes	Procedural 4m sidewalk curb
+assets/art/environment/jersey_barrier.glb	Original (generate_city_kit.py)	MIT	no	yes	Procedural tactical cover barrier
+assets/art/environment/server_rack_unit.glb	Original (generate_city_kit.py)	MIT	no	yes	Procedural Nightjar server rack
+assets/art/environment/container_12m.glb	Original (generate_city_kit.py)	MIT	no	yes	Procedural Berth 14 shipping container
