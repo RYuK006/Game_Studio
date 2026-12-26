@@ -5,6 +5,7 @@ extends Control
 signal close_requested()
 signal toast_requested(msg: String)
 signal finale_requested()
+signal fast_travel_requested(ward_id: StringName)
 
 var _factions: FactionTracker = null
 var _rows_box: VBoxContainer = null
@@ -64,6 +65,29 @@ func _build_ui() -> void:
 	_vault_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_vault_label.add_theme_color_override("font_color", NoirTheme.ACCENT_AMBER)
 	vbox.add_child(_vault_label)
+
+	var ft_row: HBoxContainer = HBoxContainer.new()
+	ft_row.add_theme_constant_override("separation", 6)
+	vbox.add_child(ft_row)
+	var ft_wards: Array[Array] = [
+		["SV", &"saltline_vice"],
+		["B14", &"berth_14"],
+		["GB", &"glass_basin"],
+		["UG", &"undergrid"],
+		["CS", &"civic_spire"],
+		["BT", &"breakwater_terrace"],
+	]
+	for fw: Array in ft_wards:
+		var fb: Button = Button.new()
+		fb.text = str(fw[0])
+		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		NoirTheme.style_button(fb, NoirTheme.ACCENT_AMBER)
+		var wid: StringName = fw[1]
+		fb.pressed.connect(func() -> void:
+			visible = false
+			fast_travel_requested.emit(wid)
+		)
+		ft_row.add_child(fb)
 
 	var btn_row: HBoxContainer = HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 8)
