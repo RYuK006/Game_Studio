@@ -69,6 +69,7 @@ func _ready() -> void:
 	add_child(_ambience)
 	_berth14_node = Berth14WardBuilder.build_ward(self, _on_world_prop_triggered)
 	GlassBasinAndUndergridBuilder.build_wards(self, _on_world_prop_triggered)
+	CivicAndBreakwaterBuilder.build_wards(self, _on_world_prop_triggered)
 	_build_hud_and_overlays()
 	_connect_events()
 	_print_boot_banner()
@@ -362,6 +363,7 @@ func _build_hud_and_overlays() -> void:
 	)
 	_dossier_ui.toast_requested.connect(_show_toast)
 	_dossier_ui.finale_requested.connect(_open_finale_ending)
+	_dossier_ui.fast_travel_requested.connect(_fast_travel_to_ward)
 	canvas.add_child(_dossier_ui)
 
 
@@ -429,6 +431,8 @@ func _process(delta: float) -> void:
 			"berth_14": "BERTH 14 (DOCKS)",
 			"glass_basin": "GLASS BASIN (FINANCIAL)",
 			"undergrid": "UNDERGRID (ARCADE)",
+			"civic_spire": "CIVIC SPIRE (FEDERAL)",
+			"breakwater_terrace": "BREAKWATER TERRACE (MARINA)",
 		}
 		_show_toast("ENTERED WARD  ->  %s" % str(ward_names.get(String(resolved_ward), "SALTLINE VICE")))
 
@@ -437,7 +441,14 @@ func _process(delta: float) -> void:
 	if _paranoia_bar != null:
 		_paranoia_bar.value = HeatManager.paranoia
 	if _mode_badge != null:
-		var ward_tags: Dictionary = {"saltline_vice": "SV", "berth_14": "B14", "glass_basin": "GB", "undergrid": "UG"}
+		var ward_tags: Dictionary = {
+			"saltline_vice": "SV",
+			"berth_14": "B14",
+			"glass_basin": "GB",
+			"undergrid": "UG",
+			"civic_spire": "CS",
+			"breakwater_terrace": "BT",
+		}
 		var ward_tag: String = str(ward_tags.get(String(resolved_ward), "SV"))
 		var mode_str: String = "%s · CAR %.0f KM/H" % [ward_tag, absf(_vehicle.math.forward) * 3.6] if _in_vehicle else ("%s · OS FOCUS" % ward_tag if _os_overlay.visible else ("%s · COVER" % ward_tag if _player.is_in_cover else ("%s · CROUCH" % ward_tag if _player.is_crouching else "%s · FOOT" % ward_tag)))
 		_mode_badge.text = mode_str
@@ -590,6 +601,10 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 			_open_bellamy_dialogue()
 		&"sora_contact":
 			_open_sora_dialogue()
+		&"cruz_contact":
+			_open_cruz_dialogue()
+		&"koi_contact":
+			_open_koi_dialogue()
 
 
 func _open_nadia_dialogue() -> void:
@@ -653,6 +668,56 @@ func _open_sora_dialogue() -> void:
 	)
 
 
+func _fast_travel_to_ward(ward_id: StringName) -> void:
+	var targets: Dictionary = {
+		"saltline_vice": Vector3(0.0, 0.5, 10.0),
+		"berth_14": Vector3(0.0, 0.5, 140.0),
+		"glass_basin": Vector3(175.0, 0.5, 4.0),
+		"undergrid": Vector3(-175.0, 0.5, 4.0),
+		"civic_spire": Vector3(0.0, 0.5, -155.0),
+		"breakwater_terrace": Vector3(175.0, 0.5, 155.0),
+	}
+	var dest: Vector3 = targets.get(String(ward_id), Vector3(0.0, 0.5, 10.0))
+	if _in_vehicle and _vehicle != null:
+		_vehicle.global_position = dest + Vector3.UP * 0.4
+		_vehicle.reset_to_upright()
+	elif _player != null:
+		_player.global_position = dest
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_show_toast("FAST TRAVEL  ->  %s" % String(ward_id).to_upper())
+
+
+func _open_cruz_dialogue() -> void:
+	if _dialogue_ui == null:
+		return
+	var choices: Array[Dictionary] = [
+		{"id": &"cruz_deal", "text": "[1]  Cooperate as CI (Plea flag ON, JCTF +30, Heat -> 0)", "accent": NoirTheme.ACCENT_CYAN},
+		{"id": &"cruz_walk", "text": "[2]  Walk Away (JCTF Leverage +15)", "accent": NoirTheme.ACCENT_AMBER},
+	]
+	_dialogue_ui.open_dialogue(
+		"SPECIAL AGENT HANNAH CRUZ (41)",
+		"CIVIC SPIRE  ·  JCTF  ·  TRUST %d" % _factions.get_trust(&"jctf"),
+		"\"I have enough power logs to freeze your bunker before dawn. Give me Halvorsen and Bellamy — or wait for the warrant.\"",
+		choices
+	)
+
+
+func _open_koi_dialogue() -> void:
+	if _dialogue_ui == null:
+		return
+	var choices: Array[Dictionary] = [
+		{"id": &"koi_protect", "text": "[1]  Fund Relocation & Scrub Records (-300 Fiat, Brokers +25, Paranoia -15)", "accent": NoirTheme.ACCENT_GREEN},
+		{"id": &"koi_ignore", "text": "[2]  Leave Account Exposed (Paranoia +14, Brokers -20)", "accent": NoirTheme.ACCENT_RED},
+	]
+	_dialogue_ui.open_dialogue(
+		"DEVON 'KOI' PARK (26)",
+		"BREAKWATER TERRACE  ·  INDEPENDENT CREATOR",
+		"\"A whale pulled my real building address straight out of your metadata. Tell me you actually built a way out.\"",
+		choices
+	)
+
+
 func _open_finale_ending() -> void:
 	if _dialogue_ui == null:
 		return
@@ -691,6 +756,30 @@ func _on_dialogue_choice(choice_id: StringName) -> void:
 			_factions.adjust(&"null_meridian", -20, 15)
 			HeatManager.add_paranoia(8.0, &"sora_fork_threat")
 			_show_toast("SORA  ->  Rejected · Null-Meridian -20")
+			return
+		&"cruz_deal":
+			_factions.adjust(&"jctf", 30, 20)
+			GameState.set_flag(&"plea_informant_active", true)
+			HeatManager.heat_score = 0.0
+			HeatManager.decay_step(0.0)
+			_show_toast("CRUZ  ->  CI plea deal logged · Heat cleared")
+			return
+		&"cruz_walk":
+			_factions.adjust(&"jctf", -10, 15)
+			_show_toast("CRUZ  ->  Walked away · JCTF Leverage +15")
+			return
+		&"koi_protect":
+			if LedgerService.spend_fiat(300.0):
+				_factions.adjust(&"nightlife_brokers", 25, 0)
+				HeatManager.add_paranoia(-15.0, &"saved_koi")
+				_show_toast("KOI  ->  Relocated safely · Brokers +25 · Paranoia -15")
+			else:
+				_show_toast("Need 300 VSP-Fiat to fund relocation")
+			return
+		&"koi_ignore":
+			_factions.adjust(&"nightlife_brokers", -20, 10)
+			HeatManager.add_paranoia(14.0, &"betrayed_koi")
+			_show_toast("KOI  ->  Left exposed · Paranoia +14")
 			return
 		&"ending_close":
 			_show_toast("Returned to Vespera Port free roam")
