@@ -1,0 +1,27 @@
+name: Vespera Port CI
+
+on:
+  push:
+    branches: [First_Game]
+  pull_request:
+    branches: [First_Game]
+
+jobs:
+  validate-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            First_Game
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Provenance & asset budget checks
+        run: |
+          python First_Game/tools/validation/check_provenance.py
+          python First_Game/tools/validation/check_provenance.py --selftest
+          python First_Game/tools/validation/check_asset_budgets.py
