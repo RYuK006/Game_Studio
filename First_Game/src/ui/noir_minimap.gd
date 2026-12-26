@@ -10,6 +10,8 @@ var player_yaw: float = 0.0
 var car_pos: Vector3 = Vector3.ZERO
 var in_vehicle: bool = false
 var responder_blips: Array[Dictionary] = []
+var objective_pos: Vector3 = Vector3.ZERO
+var show_objective: bool = false
 
 
 static func world_to_radar(world_pos: Vector3, canvas_size: Vector2) -> Vector2:
@@ -24,12 +26,14 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func update_radar(p_pos: Vector3, p_yaw: float, c_pos: Vector3, driving: bool, blips: Array[Dictionary]) -> void:
+func update_radar(p_pos: Vector3, p_yaw: float, c_pos: Vector3, driving: bool, blips: Array[Dictionary], obj_pos: Vector3 = Vector3.ZERO, has_obj: bool = false) -> void:
 	player_pos = p_pos
 	player_yaw = p_yaw
 	car_pos = c_pos
 	in_vehicle = driving
 	responder_blips = blips
+	objective_pos = obj_pos
+	show_objective = has_obj
 	queue_redraw()
 
 
@@ -63,6 +67,17 @@ func _draw() -> void:
 		var bp: Vector2 = world_to_radar(b["pos"], size)
 		var col: Color = NoirTheme.ACCENT_CYAN if bool(b.get("tagged", false)) else (NoirTheme.ACCENT_RED if int(b.get("tier", 1)) >= 3 else Color(0.32, 0.62, 1.0))
 		draw_circle(bp, 3.2, col)
+
+	# Objective beacon diamond (white/cyan)
+	if show_objective:
+		var op: Vector2 = world_to_radar(objective_pos, size)
+		var d_pts: PackedVector2Array = PackedVector2Array([
+			op + Vector2(0, -5.5),
+			op + Vector2(5.5, 0),
+			op + Vector2(0, 5.5),
+			op + Vector2(-5.5, 0),
+		])
+		draw_colored_polygon(d_pts, Color(0.95, 1.0, 0.98, 0.95))
 
 	# Player position & heading arrow
 	var pp: Vector2 = world_to_radar(player_pos, size)
