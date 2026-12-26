@@ -62,9 +62,10 @@ static func _build_breakwater(root: Node3D, on_prop: Callable) -> Node3D:
 	var villa_glass: StandardMaterial3D = Phase1GreyboxBuilder.make_mat(Color(0.16, 0.24, 0.30), 0.12, 0.55)
 	var water_mat: StandardMaterial3D = Phase1GreyboxBuilder.make_mat(Color(0.03, 0.08, 0.14), 0.08, 0.30)
 
-	# Coastal terrace + marina boardwalk
+	# Coastal terrace + marina boardwalk + real exported harbor_skiffs.glb
 	Phase1GreyboxBuilder.add_box(ward, "BreakwaterDeck", Vector3(180.0, -0.25, 150.0), Vector3(140.0, 0.5, 100.0), teak)
 	Phase1GreyboxBuilder.add_box(ward, "MarinaWater", Vector3(180.0, -0.65, 220.0), Vector3(160.0, 0.2, 60.0), water_mat, false)
+	AssetPropHelper.try_spawn_glb(ward, "res://assets/art/environment/harbor_skiffs.glb", "MarinaSkiffs", Vector3(180.0, -0.55, 212.0))
 
 	# Cliffside Glasshouse Villa
 	Phase1GreyboxBuilder.add_box(ward, "Villa_Back", Vector3(180.0, 2.5, 134.0), Vector3(20.0, 5.0, 0.4), villa_glass)
