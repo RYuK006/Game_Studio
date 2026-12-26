@@ -72,7 +72,17 @@ func _build_chassis_and_wheels() -> void:
 		shape_node.position = Vector3(0.0, 0.35, 0.0)
 		add_child(shape_node)
 
-	if get_node_or_null("BodyMesh") == null:
+	var has_custom_model: bool = false
+	var glb_path: String = "res://assets/art/vehicles/coupe_mk4.glb"
+	if get_node_or_null("BodyMesh") == null and ResourceLoader.exists(glb_path):
+		var packed: PackedScene = load(glb_path) as PackedScene
+		if packed != null:
+			var model: Node3D = packed.instantiate() as Node3D
+			model.name = "BodyMesh"
+			model.position = Vector3(0.0, -0.30, 0.0)
+			add_child(model)
+			has_custom_model = true
+	elif get_node_or_null("BodyMesh") == null:
 		var body: MeshInstance3D = MeshInstance3D.new()
 		body.name = "BodyMesh"
 		var bm: BoxMesh = BoxMesh.new()
@@ -150,6 +160,7 @@ func _build_chassis_and_wheels() -> void:
 		wmat.roughness = 0.72
 		wm.material = wmat
 		wheel.mesh = wm
+		wheel.visible = not has_custom_model
 		wheel.rotation.z = PI * 0.5
 		wheel.position = WHEEL_OFFSETS[i] + Vector3(0.0, -0.30, 0.0)
 		add_child(wheel)
