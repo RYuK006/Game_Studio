@@ -145,6 +145,8 @@ static func build_world(root: Node3D, on_prop: Callable, laptop_tex: Texture2D) 
 	moon.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
 	moon.shadow_enabled = true
 	root.add_child(moon)
+	refs["sun"] = moon
+	refs["env"] = env
 
 	_add_rain_system(root)
 
@@ -225,8 +227,18 @@ static func build_world(root: Node3D, on_prop: Callable, laptop_tex: Texture2D) 
 	street_lamp_2.omni_range = 34.0
 	root.add_child(street_lamp_2)
 
-	# Physical Server Rack + status beacon inside Bunker
-	add_box(root, "ServerRack", Vector3(-5.2, 1.15, -18.8), Vector3(1.4, 2.3, 1.1), make_mat(Color(0.09, 0.10, 0.13), 0.4, 0.65))
+	# Physical Server Rack + status beacon inside Bunker (uses exported server_rack_unit.glb)
+	if AssetPropHelper.try_spawn_glb(root, "res://assets/art/environment/server_rack_unit.glb", "ServerRackGLB", Vector3(-5.2, 0.16, -18.8)) == null:
+		add_box(root, "ServerRack", Vector3(-5.2, 1.15, -18.8), Vector3(1.4, 2.3, 1.1), make_mat(Color(0.09, 0.10, 0.13), 0.4, 0.65))
+	else:
+		var rack_col: StaticBody3D = StaticBody3D.new()
+		rack_col.position = Vector3(-5.2, 1.26, -18.8)
+		var rc: CollisionShape3D = CollisionShape3D.new()
+		var rb: BoxShape3D = BoxShape3D.new()
+		rb.size = Vector3(1.0, 2.2, 1.1)
+		rc.shape = rb
+		rack_col.add_child(rc)
+		root.add_child(rack_col)
 	var rack_led: MeshInstance3D = MeshInstance3D.new()
 	var led_mat: StandardMaterial3D = make_mat(Color(0.15, 1.0, 0.55), 0.2, 0.0, Color(0.15, 1.0, 0.55), 2.2)
 	var led_box: BoxMesh = BoxMesh.new()
