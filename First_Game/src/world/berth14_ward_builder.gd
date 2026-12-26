@@ -68,6 +68,8 @@ static func build_ward(root: Node3D, on_prop: Callable) -> Node3D:
 	fl2.omni_range = 24.0
 	ward.add_child(fl2)
 
+	AssetPropHelper.try_spawn_glb(ward, "res://assets/art/environment/server_rack_unit.glb", "WH07_RackA", Vector3(-52.5, 0.0, 170.5))
+	AssetPropHelper.try_spawn_glb(ward, "res://assets/art/environment/server_rack_unit.glb", "WH07_RackB", Vector3(-50.5, 0.0, 170.5))
 	Phase1GreyboxBuilder.add_interactable_prop(
 		ward,
 		&"berth14_colocation",
