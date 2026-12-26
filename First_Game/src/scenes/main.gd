@@ -25,7 +25,9 @@ var _toast_label: Label = null
 var _objective_label: Label = null
 var _crowd: AmbientCrowdManager = null
 var _traffic: TrafficManager = null
-var _prologue: PrologueMissionTracker = PrologueMissionTracker.new()
+var _campaign: CampaignTracker = CampaignTracker.new()
+var _beacon: ObjectiveBeacon = null
+var _day_night: DayNightCycle = null
 var _factions: FactionTracker = FactionTracker.new()
 var _dialogue_ui: DialoguePanelUI = null
 var _prison_escape: PrisonEscapeController = null
@@ -73,6 +75,15 @@ func _ready() -> void:
 	_berth14_node = Berth14WardBuilder.build_ward(self, _on_world_prop_triggered)
 	GlassBasinAndUndergridBuilder.build_wards(self, _on_world_prop_triggered)
 	CivicAndBreakwaterBuilder.build_wards(self, _on_world_prop_triggered)
+	_beacon = ObjectiveBeacon.new()
+	_beacon.name = "ObjectiveBeacon"
+	add_child(_beacon)
+	_beacon.set_target(_campaign.get_target_position(), true)
+	_day_night = DayNightCycle.new()
+	_day_night.name = "DayNightCycle"
+	add_child(_day_night)
+	if _world_refs.has("sun") and _world_refs.has("env"):
+		_day_night.bind(_world_refs["sun"], _world_refs["env"])
 	_build_hud_and_overlays()
 	_connect_events()
 	_print_boot_banner()
@@ -133,6 +144,7 @@ func _spawn_player_and_vehicle() -> void:
 	)
 	_player.enter_vehicle_requested.connect(_toggle_vehicle_entry)
 	_player.os_toggle_requested.connect(_toggle_os_focus)
+	_player.shot_fired.connect(_spawn_tracer_fx)
 	add_child(_player)
 
 	_vehicle = VehicleRig3D.new()
@@ -294,7 +306,7 @@ func _build_hud_and_overlays() -> void:
 	canvas.add_child(obj_panel)
 
 	_objective_label = Label.new()
-	_objective_label.text = _prologue.get_current_title()
+	_objective_label.text = _campaign.get_current_title()
 	_objective_label.add_theme_font_size_override("font_size", 12)
 	_objective_label.add_theme_color_override("font_color", NoirTheme.ACCENT_CYAN)
 	obj_panel.add_child(_objective_label)
@@ -418,16 +430,18 @@ func _connect_events() -> void:
 		_show_toast("ALERT  %s (%s)" % [String(node_id), String(kind)])
 		_refresh_rack_lights()
 	)
-	_prologue.objective_changed.connect(func(_idx: int, title: String, _done: bool) -> void:
+	_campaign.beat_changed.connect(func(_idx: int, title: String, t_pos: Vector3, done: bool) -> void:
 		if _objective_label != null:
 			_objective_label.text = title
+		if _beacon != null:
+			_beacon.set_target(t_pos, not done)
 	)
-	_prologue.prologue_completed.connect(func() -> void:
-		_show_toast("PROLOGUE COMPLETE (+1000 Fiat) — Act I hook: Halvorsen's encrypted bid arrived")
+	_campaign.campaign_completed.connect(func() -> void:
+		_show_toast("CAMPAIGN COMPLETE (+2500 Fiat) — Free Roam & Ending Replay Unlocked!")
 	)
 	_os_ui.graph.graph_changed.connect(func() -> void:
 		if bool(_os_ui.graph.nodes["relay_01"]["unlocked"]):
-			_prologue.notify_event(&"os_route")
+			_campaign.notify_event(&"os_route")
 	)
 
 
@@ -461,7 +475,7 @@ func _process(delta: float) -> void:
 			if is_instance_valid(r):
 				blips.append({"pos": r.global_position, "tier": r.tier, "tagged": r.is_tagged_by_cctv})
 		var active_yaw: float = _vehicle.rotation.y if _in_vehicle else _player.rotation.y
-		_minimap.update_radar(active_pos, active_yaw, _vehicle.global_position, _in_vehicle, blips)
+		_minimap.update_radar(active_pos, active_yaw, _vehicle.global_position, _in_vehicle, blips, _campaign.get_target_position(), not _campaign.finished)
 
 	var resolved_ward: StringName = WardStreamer.resolve_ward_id(active_pos)
 	if resolved_ward != GameState.active_ward_id:
@@ -586,13 +600,13 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 			var next_on: bool = not bool(rack.get("powered", true))
 			PlatformSim.set_node_power(&"bunker_rack_01", next_on)
 			_refresh_rack_lights()
-			_prologue.notify_event(&"sabotage")
+			_campaign.notify_event(&"sabotage")
 			_show_toast("FUSE BOX  ->  Bunker Power: %s" % ("ON" if next_on else "OFF"))
 		&"wifi_drop":
 			_os_ui.graph.nodes["relay_01"]["discovered"] = true
 			_os_ui.graph.nodes["cam_hub"]["discovered"] = true
 			_os_ui.graph.graph_changed.emit()
-			_prologue.notify_event(&"sabotage")
+			_campaign.notify_event(&"sabotage")
 			_show_toast("WI-FI DROP  ->  relay_01 & cam_hub unlocked in OS")
 		&"signal_jammer":
 			_jammer_active = true
@@ -611,7 +625,7 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 				HeatManager.heat_score = maxf(0.0, HeatManager.heat_score - 20.0)
 				HeatManager.trace_exposure = maxf(0.0, HeatManager.trace_exposure - 15.0)
 				HeatManager.decay_step(0.0)
-				_prologue.notify_event(&"garage_swap")
+				_campaign.notify_event(&"garage_swap")
 				_show_toast("GARAGE  ->  Plates swapped, Heat -20, Trace -15")
 			else:
 				_show_toast("GARAGE  ->  Need 150 VSP-Fiat for plate swap")
@@ -633,6 +647,7 @@ func _on_world_prop_triggered(prop_id: StringName, _actor: Node3D) -> void:
 			else:
 				_show_toast("Evidence Lockup empty — nothing seized")
 		&"berth14_colocation":
+			_campaign.notify_event(&"berth_coloc")
 			if PlatformSim.nodes.has("berth14_colocation"):
 				_show_toast("Berth 14 colocation cage already online (+120 cap)")
 			elif LedgerService.spend_fiat(600.0):
@@ -766,6 +781,7 @@ func _open_koi_dialogue() -> void:
 
 
 func _open_finale_ending() -> void:
+	_campaign.notify_event(&"finale_resolve")
 	if _dialogue_ui == null:
 		return
 	var end: Dictionary = EndingResolver.resolve_ending(_factions)
@@ -785,11 +801,13 @@ func _on_dialogue_choice(choice_id: StringName) -> void:
 			LedgerService.fiat_balance += 1500.0
 			HeatManager.heat_score = 0.0
 			HeatManager.decay_step(0.0)
+			_campaign.notify_event(&"bellamy_meet")
 			_show_toast("BELLAMY  ->  Buyout accepted · +1500 Fiat · Heat cleared")
 			return
 		&"bellamy_refuse":
 			_factions.adjust(&"aurelia_offshore", -25, 10)
 			_factions.adjust(&"null_meridian", 15, 0)
+			_campaign.notify_event(&"bellamy_meet")
 			_show_toast("BELLAMY  ->  Refused · Aurelia -25 · Null-Meridian +15")
 			return
 		&"sora_publish":
@@ -797,11 +815,13 @@ func _on_dialogue_choice(choice_id: StringName) -> void:
 			_factions.adjust(&"aurelia_offshore", -30, 0)
 			GameState.set_flag(&"sora_leak_published", true)
 			HeatManager.add_heat(22.0, HeatManager.HeatVector.PLATFORM_POLICY)
+			_campaign.notify_event(&"sora_meet")
 			_show_toast("SORA  ->  Leak published · Null-Meridian +35 · Heat +22")
 			return
 		&"sora_reject":
 			_factions.adjust(&"null_meridian", -20, 15)
 			HeatManager.add_paranoia(8.0, &"sora_fork_threat")
+			_campaign.notify_event(&"sora_meet")
 			_show_toast("SORA  ->  Rejected · Null-Meridian -20")
 			return
 		&"cruz_deal":
@@ -809,16 +829,19 @@ func _on_dialogue_choice(choice_id: StringName) -> void:
 			GameState.set_flag(&"plea_informant_active", true)
 			HeatManager.heat_score = 0.0
 			HeatManager.decay_step(0.0)
+			_campaign.notify_event(&"cruz_meet")
 			_show_toast("CRUZ  ->  CI plea deal logged · Heat cleared")
 			return
 		&"cruz_walk":
 			_factions.adjust(&"jctf", -10, 15)
+			_campaign.notify_event(&"cruz_meet")
 			_show_toast("CRUZ  ->  Walked away · JCTF Leverage +15")
 			return
 		&"koi_protect":
 			if LedgerService.spend_fiat(300.0):
 				_factions.adjust(&"nightlife_brokers", 25, 0)
 				HeatManager.add_paranoia(-15.0, &"saved_koi")
+				_campaign.notify_event(&"koi_meet")
 				_show_toast("KOI  ->  Relocated safely · Brokers +25 · Paranoia -15")
 			else:
 				_show_toast("Need 300 VSP-Fiat to fund relocation")
@@ -826,6 +849,7 @@ func _on_dialogue_choice(choice_id: StringName) -> void:
 		&"koi_ignore":
 			_factions.adjust(&"nightlife_brokers", -20, 10)
 			HeatManager.add_paranoia(14.0, &"betrayed_koi")
+			_campaign.notify_event(&"koi_meet")
 			_show_toast("KOI  ->  Left exposed · Paranoia +14")
 			return
 		&"ending_close":
@@ -836,11 +860,13 @@ func _on_dialogue_choice(choice_id: StringName) -> void:
 			PlatformSim.set_policy(&"default_salon", PlatformSim.PolicyTier.SYNDICATE_COERCED)
 			LedgerService.deposit_hot(900.0, &"pelagic_advance")
 			HeatManager.add_heat(18.0, HeatManager.HeatVector.PLATFORM_POLICY)
+			_campaign.notify_event(&"halvorsen_meet")
 			_show_toast("HALVORSEN  ->  Syndicate tier active · +900 Hot · Heat +18")
 			return
 		&"vex_refuse":
 			_factions.adjust(&"pelagic_cartel", -20, 10)
 			HeatManager.add_paranoia(10.0, &"vex_threat")
+			_campaign.notify_event(&"halvorsen_meet")
 			_show_toast("HALVORSEN  ->  Refused · Pelagic Trust -20")
 			return
 		&"nadia_ground":
@@ -859,7 +885,28 @@ func _on_dialogue_choice(choice_id: StringName) -> void:
 			_show_toast("LEVERAGE USED  ->  +600 Fiat · Heat +10")
 	GameState.set_flag(&"intel_nadia_tip", true)
 	EventBus.intel_acquired.emit(&"intel_nadia_tip")
-	_prologue.notify_event(&"nadia_meet")
+	_campaign.notify_event(&"nadia_meet")
+
+
+func _spawn_tracer_fx(hit_pos: Vector3, hit_enemy: bool) -> void:
+	var start: Vector3 = _player.global_position + Vector3.UP * 1.4
+	var span: Vector3 = hit_pos - start
+	var length: float = maxf(span.length(), 0.2)
+	var tracer: MeshInstance3D = MeshInstance3D.new()
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = Vector3(0.04, 0.04, length)
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.28, 0.22) if hit_enemy else Color(1.0, 0.85, 0.45)
+	bm.material = mat
+	tracer.mesh = bm
+	tracer.top_level = true
+	add_child(tracer)
+	tracer.look_at_from_position(start + span * 0.5, hit_pos, Vector3.UP)
+	get_tree().create_timer(0.07).timeout.connect(func() -> void:
+		if is_instance_valid(tracer):
+			tracer.queue_free()
+	)
 
 
 func _on_cctv_hijack_changed(active: bool) -> void:
@@ -867,7 +914,7 @@ func _on_cctv_hijack_changed(active: bool) -> void:
 		if is_instance_valid(r):
 			r.set_cctv_tagged(active)
 	if active:
-		_prologue.notify_event(&"cctv_hijack")
+		_campaign.notify_event(&"cctv_hijack")
 	_show_toast("CCTV HIJACKED  ->  Patrols tagged cyan")
 
 
