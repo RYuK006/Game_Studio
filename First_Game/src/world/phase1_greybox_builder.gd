@@ -158,7 +158,9 @@ static func build_world(root: Node3D, on_prop: Callable, laptop_tex: Texture2D) 
 	var stripe_mat: StandardMaterial3D = make_mat(Color(0.88, 0.76, 0.28), 0.45, 0.0)
 
 	add_box(root, "StreetGround", Vector3(0.0, -0.25, 0.0), Vector3(200.0, 0.5, 200.0), asphalt_mat)
-	add_box(root, "BorderN", Vector3(0.0, 0.9, -100.0), Vector3(200.0, 1.8, 1.0), cover_mat)
+	# Open north causeway gap (X=-12..+12) leading to Ward 5: Civic Spire
+	add_box(root, "BorderNL", Vector3(-56.0, 0.9, -100.0), Vector3(88.0, 1.8, 1.0), cover_mat)
+	add_box(root, "BorderNR", Vector3(56.0, 0.9, -100.0), Vector3(88.0, 1.8, 1.0), cover_mat)
 	# Open central causeway gap (X=-12..+12) leading south to Ward 2: Berth 14
 	add_box(root, "BorderSL", Vector3(-56.0, 0.9, 100.0), Vector3(88.0, 1.8, 1.0), cover_mat)
 	add_box(root, "BorderSR", Vector3(56.0, 0.9, 100.0), Vector3(88.0, 1.8, 1.0), cover_mat)
